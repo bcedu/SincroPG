@@ -43,7 +43,7 @@ pub struct PartidaGuardadaContingutAPI {
     contingut: Vec<u8>,
 }
 #[derive(Debug)]
-enum RTYPE {
+pub enum RTYPE {
     GET,
     POST,
     DELETE,
