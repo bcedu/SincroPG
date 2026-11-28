@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use crate::cli_pg::CliPG;
 use crate::videojoc::Videojoc;
 use eframe::App;
@@ -15,7 +16,6 @@ const SOCKET_NAME: &str = "clipg_socket";
 
 /*
 * TODO:
-* - S'hauria de poder visualitzar eks videojocs que estan al servidor per afegirlos al client
 * - El post en comptes de passar els bytes podria apssar el binari. Segons el ChatGPT:
 """
 Jo faria que el POST enviés el fitxer com a body binari (application/octet-stream) i
@@ -68,6 +68,10 @@ pub struct PgGUI {
     #[serde(skip)]
     joc_afegit_nom: String,
     #[serde(skip)]
+    pcgamingwiki_buscador: String,
+    #[serde(skip)]
+    pcgamingwiki_buscador_resultats: HashMap<String, String>,
+    #[serde(skip)]
     videojocs_remots: Vec<String>,
     #[serde(skip)]
     videojocs_locals: Vec<Videojoc>,
@@ -99,6 +103,8 @@ impl Default for PgGUI {
             activitat: String::new(),
             joc_afegit: String::new(),
             joc_afegit_nom: String::new(),
+            pcgamingwiki_buscador: String::new(),
+            pcgamingwiki_buscador_resultats: HashMap::new(),
             videojocs_remots: Vec::new(),
             videojocs_locals: Vec::new(),
             config_url: String::new(),
@@ -341,6 +347,14 @@ impl PgGUI {
         clipg.afegir_joc(path_joc, Some(nom_joc.clone()));
         self.activitat = format!("'{nom_joc}' afegit correctament");
     }
+    fn buscar_videojocs_pcgamingwiki(&mut self, nom_joc: String) -> HashMap<String, String> {
+        let mut clipg = CliPG::default(self.clipg_config_path.clone());
+        clipg.buscar_videojocs_pcgamingwiki(nom_joc)
+    }
+    fn get_videojoc_pcgamingwiki(&self, id_joc: String) -> Option<String> {
+        let mut clipg = CliPG::default(self.clipg_config_path.clone());
+        clipg.get_videojoc_pcgamingwiki(id_joc)
+    }
     fn guardar_configuracio(&mut self, url: String, usuari: String, contrasenya: String, storage: &mut dyn eframe::Storage) {
         let mut clipg = CliPG::default(self.clipg_config_path.clone());
         clipg.config.server.url = url;
@@ -443,6 +457,8 @@ impl PgGUI {
         for v in clipg.vjocs {
             self.videojocs_locals.push(Videojoc::from(&v));
         }
+        self.pcgamingwiki_buscador_resultats = HashMap::new();
+        self.pcgamingwiki_buscador = String::from("");
     }
     fn setup_dashboard(&mut self, centered_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         self.setup_dashboard_videojocs_habilitats(centered_ui);
@@ -624,6 +640,34 @@ impl PgGUI {
     }
     fn setup_editar_joc(&mut self, centered_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         centered_ui.add_space(10.0);
+        Self::ui_card(centered_ui, Some("🔍 Cercar joc a PCGamingWiki"), |group_ui| {
+            group_ui.vertical(|vui| {
+                vui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.pcgamingwiki_buscador).hint_text("Nom del joc...").desired_width(f32::INFINITY));
+                    if Self::ui_secondary_button(ui, "🔍").clicked() {
+                        self.pcgamingwiki_buscador_resultats = self.buscar_videojocs_pcgamingwiki(self.pcgamingwiki_buscador.clone());
+                    }
+                });
+                egui::ScrollArea::vertical().max_height(3.0 * 30.0) .show(vui, |scroll_ui| {
+                    for (joc, joc_id) in self.pcgamingwiki_buscador_resultats.clone().iter() {
+                        scroll_ui.horizontal(|row_ui| {
+                            row_ui.strong(joc.clone());
+                            row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
+                                if Self::ui_primary_secondary_button(right_ui, "Seleccionar").clicked() {
+                                    self.joc_afegit_nom = joc.clone();
+                                    let joc_path = self.get_videojoc_pcgamingwiki(joc_id.clone());
+                                    if joc_path.is_some() {
+                                        self.joc_afegit = joc_path.unwrap();
+                                    }
+                                }
+                            });
+                        });
+                        scroll_ui.separator();
+                    }
+                });
+            });
+        });
+        centered_ui.add_space(10.0);
         Self::ui_card(centered_ui, Some("🎮 Afegir Joc"), |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
@@ -641,7 +685,7 @@ impl PgGUI {
                     } else {
                         hui.add(egui::TextEdit::singleline(&mut self.joc_afegit).desired_width(f32::INFINITY));
                         if Self::ui_button(hui, "🛠").clicked() {
-                            if let Some(path) = FileDialog::new().pick_folder() {
+                            if let Some(path) = FileDialog::new().set_directory(self.joc_afegit.clone()).pick_folder() {
                                 let folder_path = Some(path.display().to_string());
                                 let v = Videojoc::new(folder_path.unwrap());
                                 self.joc_afegit = v.local_folder.display().to_string();

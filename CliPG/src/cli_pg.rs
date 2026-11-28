@@ -6,6 +6,8 @@ use std::fs;
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::collections::HashMap;
+use crate::pcgamingwiki_api::PcGamingWikiApi;
 
 pub struct CliPG {
     pub api: Box<dyn PartidesGuardadesAPI>,
@@ -210,6 +212,113 @@ impl CliPG {
             }
         }
         res
+    }
+    pub fn buscar_videojocs_pcgamingwiki(&mut self, nom_joc: String) -> HashMap<String, String> {
+        let pcgwapi = PcGamingWikiApi::new();
+        let videojoc_noms = pcgwapi.buscar_videojoc(nom_joc.as_str());
+        let mut videojocs_dict = HashMap::new();
+        for vn in videojoc_noms.iter() {
+            let pcgwapi = PcGamingWikiApi::new();
+            let vid = pcgwapi.get_videojoc_id_desde_nom(vn);
+            if vid.is_some() {
+                videojocs_dict.insert(vn.to_owned(), vid.unwrap());
+            }
+        }
+        videojocs_dict
+    }
+    pub fn get_videojoc_pcgamingwiki(&mut self, joc_id: String) -> Option<String> {
+        let pcgwapi = PcGamingWikiApi::new();
+        let paths = pcgwapi.get_partides_guardades_path(&joc_id);
+        let self_os = self.get_local_os();
+        let mut windows: Option<(String, String)> = None;
+        let mut steam: Option<(String, String)> = None;
+        let mut gog: Option<(String, String)> = None;
+        let mut epic: Option<(String, String)> = None;
+        let mut mstore: Option<(String, String)> = None;
+        let mut btlnet: Option<(String, String)> = None;
+        for path in paths.iter() {
+            if path.0 == self_os {
+                return self.get_local_path_from_relative_path(path.1.clone());
+            } else if path.0.contains("Windows") {
+                windows = Some(path.clone());
+            } else if path.0.contains("Steam") {
+                steam = Some(path.clone());
+            } else if path.0.contains("Epic") {
+                epic = Some(path.clone());
+            } else if path.0.contains("GOG") {
+                gog = Some(path.clone());
+            } else if path.0.contains("Microsoft") {
+                mstore = Some(path.clone());
+            } else if path.0 == "Battle" {
+                btlnet = Some(path.clone());
+            }
+        }
+        // Si no tenim del nostre OS pero tenim windows i estem a linux, encara pot ser que
+        // estigui en el prefix de wine de steam
+        if self_os == "Linux" && windows.is_some() {
+            return self.get_local_path_from_relative_path(windows.unwrap().1.clone())
+        } else if steam.is_some() {
+            return self.get_local_path_from_relative_path(steam.unwrap().1.clone())
+        }else if gog.is_some() {
+            return self.get_local_path_from_relative_path(gog.unwrap().1.clone())
+        }else if epic.is_some() {
+            return self.get_local_path_from_relative_path(epic.unwrap().1.clone())
+        }else if mstore.is_some() {
+            return self.get_local_path_from_relative_path(mstore.unwrap().1.clone())
+        }else if btlnet.is_some() {
+            return self.get_local_path_from_relative_path(btlnet.unwrap().1.clone())
+        }else if !paths.is_empty() {
+            return self.get_local_path_from_relative_path(paths.get(0).unwrap().1.clone())
+        }
+        None
+    }
+    pub fn get_local_path_from_relative_path(&self, relative_path: String) -> Option<String> {
+        use directories::BaseDirs;
+        use regex::Regex;
+        use std::convert::Infallible;
+        let base_dirs = BaseDirs::new()?;
+        // Convert Windows environment syntax: %APPDATA% -> ${APPDATA}
+        let windows_var_regex = Regex::new(r"%([A-Za-z_][A-Za-z0-9_]*)%").ok()?;
+        let path = if cfg!(windows) {
+            relative_path
+        } else {
+            relative_path.replace('\\', "/")
+        };
+        let path = windows_var_regex
+            .replace_all(&path, |captures: &regex::Captures<'_>| {
+                format!("${{{}}}", &captures[1])
+            })
+            .into_owned();
+        let backup = path.clone();
+        // Expand environment variables using system defaults when necessary.
+        let expanded = shellexpand::full_with_context(
+            &path,
+            || Some(base_dirs.home_dir().to_string_lossy().into_owned()),
+            |var| -> Result<Option<String>, Infallible> {
+                let value = std::env::var(var).ok().or_else(|| {
+                    let dir = match var {
+                        "HOME" | "USERPROFILE" => base_dirs.home_dir(),
+                        "APPDATA" | "XDG_CONFIG_HOME" => base_dirs.config_dir(),
+                        "LOCALAPPDATA" | "XDG_DATA_HOME" => base_dirs.data_local_dir(),
+                        "XDG_CACHE_HOME" => base_dirs.cache_dir(),
+                        _ => return None,
+                    };
+                    Some(dir.to_string_lossy().into_owned())
+                });
+                Ok(value)
+            },
+        );
+        if expanded.is_err() {
+            return Some(backup);
+        }
+        Some(expanded.unwrap().into_owned())
+    }
+    pub fn get_local_os(&mut self) -> String {
+        if cfg!(windows) {
+            "Windows".to_string()
+        } else {
+            "Linux".to_string()
+        }
     }
 }
 
@@ -1139,5 +1248,12 @@ hash = "ab83203e18afd2f5cb7fbf83a2df2aa52ac399ea18dd5e3e27c6541d177a3417"
         // El altre fitxer bck_ te un altre hash
         let expect3 = format!(r#"hash = "ba0572e3c4ab94a90af51cb1938bffe0955c6f8b79f46591fa5b7bd165df2f28""#);
         assert!(config_content.contains(expect3.as_str()));
+    }
+    #[test]
+    fn test_get_local_path_from_relative_path() {
+        let lpath = "$XDG_DATA_HOME/feral-interactive/Total War ROME REMASTERED/VFS/Local";
+        let mut cli = get_dummy_cli_pg();
+        let res = cli.get_local_path_from_relative_path(lpath.to_string());
+        assert!(res.is_some());
     }
 }

@@ -25,7 +25,7 @@ impl PcGamingWikiApi {
         self
     }
     fn make_request_inner(&self, rtype: RTYPE, request_url: &str, body: Option<&[(&str, &str)]>) -> serde_json::Value {
-        //println!("REQUEST {:?} {request_url}", rtype);
+        println!("REQUEST {:?} {request_url}", rtype);
         let response = match rtype {
             RTYPE::GET => match body {
                 Some(body) => self.client.get(request_url).query(body).send(),
@@ -131,7 +131,7 @@ impl PcGamingWikiApi {
             None => None,
         }
     }
-    fn get_partides_guardades_path(&self, videojoc_id: &str) -> Vec<(String, String)> {
+    pub fn get_partides_guardades_path(&self, videojoc_id: &str) -> Vec<(String, String)> {
         if !self.login() {
             return Vec::new();
         }
@@ -148,6 +148,7 @@ impl PcGamingWikiApi {
             Some(aux) => aux,
             None => return Vec::new(),
         };
+        println!("{:?}", res_list);
         let mut paths = Vec::new();
         for aux in res_list {
             if aux["title"]["Type"].as_str().unwrap_or("") == "Saves" {
