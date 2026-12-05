@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use crate::cli_pg::CliPG;
 use crate::videojoc::Videojoc;
 use eframe::App;
-use eframe::egui::{self, CornerRadius, RichText};
+use eframe::egui::{self, Color32, CornerRadius, RichText};
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions};
 use rfd::FileDialog;
@@ -14,16 +14,14 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 const SOCKET_NAME: &str = "clipg_socket";
 
-/*
-* TODO:
-* - El post en comptes de passar els bytes podria apssar el binari. Segons el ChatGPT:
-"""
-Jo faria que el POST enviés el fitxer com a body binari (application/octet-stream) i
-passaria el nom de la partida a la URL o en una capçalera. El consum de memòria
-seria molt menor i podries sincronitzar fitxers grans sense inflar-los artificialment. Per un projecte
-com SincroPG, és una arquitectura bastant més adequada.
-"""
-*/
+pub const COLOR_PRINCIPAL: Color32 = Color32::from_rgb(0,128,128);
+pub const COLOR_PRINCIPAL_PERILL: Color32 = Color32::from_rgb(217, 83, 79);
+pub const COLOR_PRINCIPAL_FONS: Color32 = Color32::from_rgb(240, 247, 242);
+
+pub const  COLOR_SECONDARI: Color32 = Color32::from_rgb(96, 125, 139);
+pub const COLOR_FONS: Color32 = Color32::from_rgb(245, 247, 248);
+pub const COLOR_FONS_CLAR: Color32 = Color32::from_rgb(255, 255, 255);
+pub const CORNER_RADIOUS: u8 = 8;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
 enum AppMode {
@@ -272,15 +270,26 @@ impl PgGUI {
         ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     }
     fn setup_style(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Tema Clar/Fosc
-        if ctx.system_theme().or_else(|| Some(egui::Theme::Light)) == Some(egui::Theme::Light) {
-            ctx.set_theme(egui::Theme::Light);
-        } else {
-            ctx.set_theme(egui::Theme::Dark);
-        }
+        let theme = ctx.system_theme().unwrap_or(egui::Theme::Light);
+        ctx.set_theme(theme);
+
         ctx.all_styles_mut(|style| {
-            // Marge als buttons
-            style.spacing.button_padding = egui::vec2(12.0, 4.0);
+            let visuals = &mut style.visuals;
+
+            visuals.panel_fill = COLOR_FONS;
+            visuals.window_fill = COLOR_FONS;
+            visuals.faint_bg_color = COLOR_FONS;
+            visuals.extreme_bg_color = COLOR_FONS;
+
+            style.spacing.item_spacing = egui::vec2(8.0, 8.0);
+            style.spacing.button_padding = egui::vec2(12.0, 6.0);
+            style.spacing.interact_size = egui::vec2(36.0, 30.0);
+            style.spacing.indent = 18.0;
+
+            style.visuals.widgets.inactive.corner_radius = CornerRadius::same(CORNER_RADIOUS);
+            style.visuals.widgets.hovered.corner_radius = CornerRadius::same(CORNER_RADIOUS);
+            style.visuals.widgets.active.corner_radius = CornerRadius::same(CORNER_RADIOUS);
+            style.visuals.widgets.noninteractive.corner_radius = CornerRadius::same(CORNER_RADIOUS);
         });
     }
     fn setup_signal_close(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -377,59 +386,141 @@ impl PgGUI {
 }
 // Metodes amb components i contruccio de la UI
 impl PgGUI {
-    fn ui_card<F: FnOnce(&mut egui::Ui)>(ui: &mut egui::Ui, title: Option<&str>, add: F) {
-        egui::Frame::group(ui.style()).corner_radius(CornerRadius::same(8)).inner_margin(12.0).show(ui, |ui| {
-            if let Some(title) = title {
-                ui.heading(RichText::new(title).strong());
-                ui.add_space(10.0);
-            }
-            add(ui);
-        });
+    fn ui_card<F: FnOnce(&mut egui::Ui)>(
+        ui: &mut egui::Ui,
+        title: Option<&str>,
+        add: F,
+    ) {
+        let dark = ui.visuals().dark_mode;
+
+        let background = if dark {
+            egui::Color32::from_rgb(35, 38, 45)
+        } else {
+            COLOR_FONS_CLAR
+        };
+
+        let border = if dark {
+            egui::Color32::from_rgb(58, 63, 72)
+        } else {
+            COLOR_SECONDARI
+        };
+
+        egui::Frame::group(ui.style())
+            .fill(background)
+            .stroke(egui::Stroke::new(1.0, border))
+            .corner_radius(CornerRadius::same(CORNER_RADIOUS))
+            .inner_margin(8.0)
+            .show(ui, |ui| {
+                if let Some(title) = title {
+                    ui.horizontal(|ui| {
+                        ui.label(
+                            RichText::new("*")
+                                .color(COLOR_PRINCIPAL)
+                                .size(12.0),
+                        );
+
+                        ui.heading(
+                            RichText::new(title)
+                                .strong()
+                                .size(17.0),
+                        );
+                    });
+
+                    ui.add_space(6.0);
+                    ui.separator();
+                    ui.add_space(4.0);
+                }
+
+                add(ui);
+            });
     }
     fn ui_primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
         ui.add(
-            egui::Button::new(egui::RichText::new(text).color(egui::Color32::WHITE).strong().size(14.0))
-                .fill(egui::Color32::from_rgb(0, 120, 215))
-                .corner_radius(6.0),
+            egui::Button::new(
+                RichText::new(text)
+                    .color(COLOR_FONS_CLAR)
+                    .strong()
+            )
+                .fill(COLOR_PRINCIPAL)
+                .corner_radius(CORNER_RADIOUS)
+                .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL))
         )
     }
+
     fn ui_danger_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
         ui.add(
-            egui::Button::new(egui::RichText::new(text).color(egui::Color32::WHITE).strong().size(14.0))
-                .fill(egui::Color32::from_rgb(230, 90, 90))
-                .corner_radius(6.0),
+            egui::Button::new(
+                RichText::new(text)
+                    .color(COLOR_FONS_CLAR)
+                    .strong()
+            )
+                .fill(COLOR_PRINCIPAL_PERILL)
+                .corner_radius(CORNER_RADIOUS)
+                .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL_PERILL))
         )
     }
+
     fn ui_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        let dark = ui.visuals().dark_mode;
+
+        let background = if dark {
+            egui::Color32::from_rgb(55, 60, 70)
+        } else {
+            COLOR_FONS_CLAR
+        };
+
         ui.add(
-            egui::Button::new(egui::RichText::new(text).color(egui::Color32::BLACK).strong().size(14.0))
-                .fill(egui::Color32::LIGHT_GRAY)
-                .corner_radius(6.0),
+            egui::Button::new(
+                RichText::new(text).strong().color(COLOR_PRINCIPAL)
+            )
+                .fill(background)
+                .corner_radius(CORNER_RADIOUS)
+                .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL))
         )
     }
-    fn ui_primary_secondary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-        ui.add(
-            egui::Button::new(egui::RichText::new(text).color(egui::Color32::from_rgb(0, 120, 215)).strong())
-                .fill(egui::Color32::TRANSPARENT)
-                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(0, 120, 215)))
-                .corner_radius(6.0),
-        )
-    }
+
     fn ui_danger_secondary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        let red = COLOR_PRINCIPAL_PERILL;
+
         ui.add(
-            egui::Button::new(egui::RichText::new(text).color(egui::Color32::from_rgb(230, 90, 90)).strong())
-                .fill(egui::Color32::TRANSPARENT)
-                .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(230, 90, 90)))
-                .corner_radius(6.0),
+            egui::Button::new(RichText::new(text).color(red).strong())
+                .fill(COLOR_FONS_CLAR)
+                .corner_radius(CORNER_RADIOUS)
+                .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL_PERILL))
         )
     }
+
     fn ui_secondary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        let color = COLOR_PRINCIPAL;
+
         ui.add(
-            egui::Button::new(egui::RichText::new(text).color(egui::Color32::DARK_GRAY).strong())
-                .fill(egui::Color32::TRANSPARENT)
-                .stroke(egui::Stroke::new(1.0, egui::Color32::DARK_GRAY))
-                .corner_radius(6.0),
+            egui::Button::new(RichText::new(text).color(color).strong())
+                .fill(COLOR_FONS_CLAR)
+                .corner_radius(CORNER_RADIOUS)
+                .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL))
         )
+    }
+    fn ui_list_row<F: FnOnce(&mut egui::Ui)>(ui: &mut egui::Ui, add: F) {
+        let dark = ui.visuals().dark_mode;
+
+        let background = if dark {
+            egui::Color32::from_rgb(43, 47, 55)
+        } else {
+            COLOR_PRINCIPAL_FONS
+        };
+
+        egui::Frame::new()
+            .fill(background)
+            .corner_radius(CornerRadius::same(CORNER_RADIOUS))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .show(ui, |frame_ui| {
+                frame_ui.set_width(frame_ui.available_width());
+
+                frame_ui.horizontal(|row_ui| {
+                    row_ui.set_width(row_ui.available_width());
+                    add(row_ui);
+                });
+            });
     }
     fn setup_top_panel(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         egui::menu::bar(ui, |ui| {
@@ -466,10 +557,10 @@ impl PgGUI {
         self.setup_dashboard_activitat(centered_ui);
     }
     fn setup_dashboard_videojocs_habilitats(&mut self, centered_ui: &mut egui::Ui) {
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("🎮 Videojocs a sincronitzar"), |group_ui| {
             egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
-                scroll_ui.horizontal(|row_ui| {
+                Self::ui_list_row(scroll_ui, |row_ui| {
                     if Self::ui_button(row_ui, "+ Afegir joc").clicked() {
                         self.mode_actual = AppMode::EditarJoc;
                     }
@@ -479,13 +570,13 @@ impl PgGUI {
                         }
                     });
                 });
-                scroll_ui.add_space(10.0);
+                scroll_ui.add_space(8.0);
                 let mut videojocs_locals = Vec::new();
                 for joc in self.videojocs_locals.iter() {
                     videojocs_locals.push(Videojoc::from(joc));
                 }
                 for joc in videojocs_locals.iter_mut() {
-                    scroll_ui.horizontal(|row_ui| {
+                    Self::ui_list_row(scroll_ui, |row_ui| {
                         row_ui.strong(joc.nom.clone().to_str().unwrap());
                         row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
                             if Self::ui_danger_secondary_button(right_ui, "🗑").clicked() {
@@ -497,7 +588,7 @@ impl PgGUI {
                                 self.joc_afegit_nom = joc.nom.clone().into_string().unwrap();
                                 self.mode_actual = AppMode::EditarJoc;
                             }
-                            if Self::ui_primary_secondary_button(right_ui, "🔄").clicked() {
+                            if Self::ui_button(right_ui, "🔄").clicked() {
                                 self.sincronitzar_joc(joc);
                                 self.setup_dashboard_prehook();
                             }
@@ -509,7 +600,7 @@ impl PgGUI {
         });
     }
     fn setup_dashboard_servidor_status(&mut self, centered_ui: &mut egui::Ui) {
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, None, |ui| {
             ui.horizontal(|ui| {
                 let estat_servidor = self.get_estat_servidor();
@@ -530,7 +621,7 @@ impl PgGUI {
         });
     }
     fn setup_dashboard_activitat(&mut self, centered_ui: &mut egui::Ui) {
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, None, |group_ui| {
             group_ui.vertical_centered_justified(|vertical_ui| {
                 vertical_ui.vertical(|ui| {
@@ -546,7 +637,7 @@ impl PgGUI {
     }
     fn setup_configuracio_prehook(&mut self) {}
     fn setup_configuracio(&mut self, centered_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("⚙ Configuració"), |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
@@ -579,7 +670,7 @@ impl PgGUI {
                 vui.horizontal(|ui| {
                     ui.label("(deixar a 0 per desactivar la sincornització periòdica)");
                 });
-                vui.add_space(10.0);
+                vui.add_space(8.0);
                 vui.horizontal(|hui| {
                     hui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if Self::ui_primary_button(ui, "Desar").clicked() {
@@ -595,9 +686,9 @@ impl PgGUI {
                     });
                 });
             });
-            group_ui.add_space(10.0);
+            group_ui.add_space(8.0);
         });
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("⚙ Servidor"), |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
@@ -615,7 +706,7 @@ impl PgGUI {
                     ui.label("Contrasenya:");
                     ui.add(egui::TextEdit::singleline(&mut self.config_contrasenya).code_editor().desired_width(f32::INFINITY));
                 });
-                vui.add_space(10.0);
+                vui.add_space(8.0);
                 vui.horizontal(|hui| {
                     hui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if Self::ui_primary_button(ui, "Desar").clicked() {
@@ -631,7 +722,7 @@ impl PgGUI {
                     });
                 });
             });
-            group_ui.add_space(10.0);
+            group_ui.add_space(8.0);
         });
     }
     fn setup_editar_joc_prehook(&mut self) {
@@ -639,7 +730,7 @@ impl PgGUI {
         self.videojocs_remots = self.get_videojocs_remots(true)
     }
     fn setup_editar_joc(&mut self, centered_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("🔍 Cercar joc a PCGamingWiki"), |group_ui| {
             group_ui.vertical(|vui| {
                 vui.horizontal(|ui| {
@@ -650,10 +741,10 @@ impl PgGUI {
                 });
                 egui::ScrollArea::vertical().max_height(3.0 * 30.0) .show(vui, |scroll_ui| {
                     for (joc, joc_id) in self.pcgamingwiki_buscador_resultats.clone().iter() {
-                        scroll_ui.horizontal(|row_ui| {
+                        Self::ui_list_row(scroll_ui, |row_ui| {
                             row_ui.strong(joc.clone());
                             row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
-                                if Self::ui_primary_secondary_button(right_ui, "Seleccionar").clicked() {
+                                if Self::ui_button(right_ui, "Seleccionar").clicked() {
                                     self.joc_afegit_nom = joc.clone();
                                     let joc_path = self.get_videojoc_pcgamingwiki(joc_id.clone());
                                     if joc_path.is_some() {
@@ -662,12 +753,11 @@ impl PgGUI {
                                 }
                             });
                         });
-                        scroll_ui.separator();
                     }
                 });
             });
         });
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("🎮 Afegir Joc"), |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
@@ -699,7 +789,7 @@ impl PgGUI {
                     ui.label("Nom:");
                     ui.add(egui::TextEdit::singleline(&mut self.joc_afegit_nom).desired_width(f32::INFINITY));
                 });
-                vui.add_space(10.0);
+                vui.add_space(8.0);
                 vui.horizontal(|hui| {
                     hui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if Self::ui_primary_button(ui, "Afegir").clicked() {
@@ -716,9 +806,9 @@ impl PgGUI {
                     });
                 });
             });
-            group_ui.add_space(10.0);
+            group_ui.add_space(8.0);
         });
-        centered_ui.add_space(10.0);
+        centered_ui.add_space(8.0);
 
         Self::ui_card(centered_ui, Some("☁ Disponibles al núvol"), |group_ui| {
             egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
@@ -727,14 +817,14 @@ impl PgGUI {
                     videojocs_remots.push(joc.clone());
                 }
                 for joc in videojocs_remots.iter() {
-                    scroll_ui.horizontal(|row_ui| {
+                    Self::ui_list_row(scroll_ui, |row_ui| {
                         row_ui.strong(joc.clone());
                         row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
                             let eliminar_response = Self::ui_danger_secondary_button(right_ui, "🗑");
                             egui::Popup::from_toggle_button_response(&eliminar_response).show(|ui| {
                                 ui.label("Eliminar tota la informacio del joc guardada al nuvol?");
                                 ui.label("(Atenció, aquesta opció no es pot desfer!)");
-                                ui.add_space(10.0);
+                                ui.add_space(8.0);
                                 if Self::ui_danger_button(ui, "Eliminar").clicked() {
                                     self.eliminar_joc_remot(joc);
                                     self.setup_editar_joc_prehook();
@@ -742,7 +832,6 @@ impl PgGUI {
                             });
                         });
                     });
-                    scroll_ui.separator();
                 }
             });
         });
@@ -761,7 +850,8 @@ impl eframe::App for PgGUI {
             // Bloc centrat horitzontalment però mantenint layout vertical
             main_ui.vertical_centered(|main_vertical_ui| {
                 main_vertical_ui.with_layout(egui::Layout::top_down(egui::Align::Center), |centered_ui| {
-                    centered_ui.set_width(700.0);
+                    centered_ui.set_width(820.0);
+                    centered_ui.add_space(12.0);
                     match self.mode_actual {
                         AppMode::Dashboard => {
                             if self.mode_anterior != AppMode::Dashboard || self.videojocs_locals.is_empty() {
