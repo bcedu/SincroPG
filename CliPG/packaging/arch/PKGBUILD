@@ -1,5 +1,5 @@
 pkgname=clipg
-pkgver=2.17.0
+pkgver=2.19.1
 pkgrel=1
 pkgdesc="CliPG application"
 arch=('x86_64')
