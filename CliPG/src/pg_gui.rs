@@ -558,7 +558,7 @@ impl PgGUI {
     }
     fn setup_dashboard_videojocs_habilitats(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, Some("🎮 Videojocs a sincronitzar"), |group_ui| {
+        Self::ui_card(centered_ui, Some("🎮 Videojocs"), |group_ui| {
             egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
                 Self::ui_list_row(scroll_ui, |row_ui| {
                     if Self::ui_button(row_ui, "+ Afegir joc").clicked() {
