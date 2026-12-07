@@ -6,7 +6,9 @@ use urlencoding::encode;
 pub trait PartidesGuardadesAPI {
     fn probar_connexio(&self) -> bool;
     // GET /api/v1/test
-    fn get_videojocs(&self) -> Vec<String>;
+    fn get_espai_lliure(&self) -> String;
+    // GET /api/v1/stats
+    fn get_videojocs(&self) -> Vec<(String,String)>;
     // GET /api/v1/videojocs
     fn delete_videojoc(&self, videojoc: String);
     // DELETE /api/v1/videojocs/{videojoc_id}
@@ -26,11 +28,15 @@ pub struct PgAPI {
     contrassenya: String,
     client: reqwest::blocking::Client,
 }
-
+#[derive(Debug, Serialize, Deserialize)]
+struct ServerStats {
+    free_space: String,
+}
 #[derive(Debug, Deserialize)]
 struct VideojocAPI {
     id: String,
     nom: String,
+    mida: Option<String>,
 }
 #[derive(Debug, Deserialize)]
 struct PartidaGuardadaAPI {
@@ -123,13 +129,23 @@ impl PartidesGuardadesAPI for PgAPI {
             Err(_) => false,
         }
     }
-    fn get_videojocs(&self) -> Vec<String> {
+    fn get_espai_lliure(&self) -> String {
+        // GET /api/v1/videojocs
+        let response = self.make_get_request("stats");
+        let stats: ServerStats = response.json().unwrap_or(
+          ServerStats {
+              free_space: "- MB".to_string()
+          }
+        );
+        stats.free_space
+    }
+    fn get_videojocs(&self) -> Vec<(String,String)> {
         // GET /api/v1/videojocs
         let mut videojocs = Vec::new();
         let response = self.make_get_request("videojocs");
         let videojocs_server: Vec<VideojocAPI> = response.json().unwrap();
         for v in videojocs_server {
-            videojocs.push(v.nom);
+            videojocs.push((v.nom, format!("{} MB", v.mida.unwrap_or("-".to_string()))));
         }
         videojocs
     }
@@ -214,9 +230,9 @@ pub mod tests {
             .with_header("content-type", "application/json")
             .with_body(
                 r#"[
-            { "id": "m", "nom": "Mount & blade Warband 2" },
-            { "id": "n", "nom": "Napoleón TW HD" },
-            { "id": "t", "nom": "Total War 40k" }
+            { "id": "m", "nom": "Mount & blade Warband 2", "mida": "0"},
+            { "id": "n", "nom": "Napoleón TW HD", "mida": "0" },
+            { "id": "t", "nom": "Total War 40k", "mida": "Desconegut" }
         ]"#,
             )
             .create();
@@ -288,9 +304,9 @@ pub mod tests {
         let pgapi = get_pg_api(server.url().clone());
         let videojocs = pgapi.get_videojocs();
         assert_eq!(videojocs.len(), 3);
-        assert_eq!(videojocs.get(0).unwrap().to_string(), "Mount & blade Warband 2".to_string());
-        assert_eq!(videojocs.get(1).unwrap().to_string(), "Napoleón TW HD".to_string());
-        assert_eq!(videojocs.get(2).unwrap().to_string(), "Total War 40k".to_string());
+        assert_eq!(videojocs.get(0).unwrap().0.to_string(), "Mount & blade Warband 2".to_string());
+        assert_eq!(videojocs.get(1).unwrap().0.to_string(), "Napoleón TW HD".to_string());
+        assert_eq!(videojocs.get(2).unwrap().0.to_string(), "Total War 40k".to_string());
     }
     #[test]
     fn test_get_partides_guardades() {

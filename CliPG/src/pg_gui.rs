@@ -14,13 +14,12 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 const SOCKET_NAME: &str = "clipg_socket";
 
-pub const COLOR_PRINCIPAL: Color32 = Color32::from_rgb(0,128,128);
-pub const COLOR_PRINCIPAL_PERILL: Color32 = Color32::from_rgb(217, 83, 79);
-pub const COLOR_PRINCIPAL_FONS: Color32 = Color32::from_rgb(240, 247, 242);
+pub const COLOR_PRINCIPAL: Color32 = Color32::from_rgb(0,128,128); // Teal Fosc
+pub const  COLOR_SECONDARI: Color32 = Color32::from_rgb(144, 228, 193);  // Teal Clar
+pub const COLOR_PRINCIPAL_PERILL: Color32 = Color32::from_rgb(217, 83, 79);  // Vermell
+pub const COLOR_FONS: Color32 = Color32::from_rgb(240, 247, 242); // Snow White (blanc gris)
+pub const COLOR_FONS_CLAR: Color32 = Color32::from_rgb(255, 255, 255);  // Blanc
 
-pub const  COLOR_SECONDARI: Color32 = Color32::from_rgb(96, 125, 139);
-pub const COLOR_FONS: Color32 = Color32::from_rgb(245, 247, 248);
-pub const COLOR_FONS_CLAR: Color32 = Color32::from_rgb(255, 255, 255);
 pub const CORNER_RADIOUS: u8 = 8;
 
 #[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
@@ -66,11 +65,13 @@ pub struct PgGUI {
     #[serde(skip)]
     joc_afegit_nom: String,
     #[serde(skip)]
+    servidor_espai_lliure: String,
+    #[serde(skip)]
     pcgamingwiki_buscador: String,
     #[serde(skip)]
     pcgamingwiki_buscador_resultats: HashMap<String, String>,
     #[serde(skip)]
-    videojocs_remots: Vec<String>,
+    videojocs_remots: Vec<(String,String,bool)>,
     #[serde(skip)]
     videojocs_locals: Vec<Videojoc>,
     #[serde(skip)]
@@ -105,6 +106,7 @@ impl Default for PgGUI {
             pcgamingwiki_buscador_resultats: HashMap::new(),
             videojocs_remots: Vec::new(),
             videojocs_locals: Vec::new(),
+            servidor_espai_lliure: String::new(),
             config_url: String::new(),
             config_usuari: String::new(),
             config_contrasenya: String::new(),
@@ -379,9 +381,14 @@ impl PgGUI {
             self.config_sincronitzar_cada_x_minuts = loaded.config_sincronitzar_cada_x_minuts;
         }
     }
-    fn get_videojocs_remots(&mut self, ometre_viedojocs_locals: bool) -> Vec<String> {
+    fn get_videojocs_remots(&mut self, ometre_viedojocs_locals: bool) -> Vec<(String,String,bool)> {
         let mut clipg = CliPG::default(self.clipg_config_path.clone());
         clipg.get_videojocs_remots(ometre_viedojocs_locals)
+    }
+    fn get_espai_lliure(&mut self) -> String {
+        let mut clipg = CliPG::default(self.clipg_config_path.clone());
+        let aux = clipg.get_espai_lliure();
+        format!("espai lliure {aux}")
     }
 }
 // Metodes amb components i contruccio de la UI
@@ -389,6 +396,7 @@ impl PgGUI {
     fn ui_card<F: FnOnce(&mut egui::Ui)>(
         ui: &mut egui::Ui,
         title: Option<&str>,
+        subtitle: Option<&str>,
         add: F,
     ) {
         let dark = ui.visuals().dark_mode;
@@ -402,7 +410,7 @@ impl PgGUI {
         let border = if dark {
             egui::Color32::from_rgb(58, 63, 72)
         } else {
-            COLOR_SECONDARI
+            COLOR_PRINCIPAL
         };
 
         egui::Frame::group(ui.style())
@@ -424,13 +432,14 @@ impl PgGUI {
                                 .strong()
                                 .size(17.0),
                         );
+                        if subtitle.is_some() {
+                            ui.weak(subtitle.unwrap());
+                        }
                     });
-
-                    ui.add_space(6.0);
+                    ui.add_space(2.0);
                     ui.separator();
-                    ui.add_space(4.0);
+                    ui.add_space(2.0);
                 }
-
                 add(ui);
             });
     }
@@ -500,14 +509,15 @@ impl PgGUI {
                 .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL))
         )
     }
-    fn ui_list_row<F: FnOnce(&mut egui::Ui)>(ui: &mut egui::Ui, add: F) {
+    fn ui_list_row<F: FnOnce(&mut egui::Ui)>(ui: &mut egui::Ui, background: Option<egui::Color32>, add: F) {
         let dark = ui.visuals().dark_mode;
-
-        let background = if dark {
-            egui::Color32::from_rgb(43, 47, 55)
-        } else {
-            COLOR_PRINCIPAL_FONS
-        };
+        let background = background.unwrap_or_else(|| {
+            if dark {
+                egui::Color32::from_rgb(43, 47, 55)
+            } else {
+                COLOR_FONS
+            }
+        });
 
         egui::Frame::new()
             .fill(background)
@@ -515,7 +525,6 @@ impl PgGUI {
             .inner_margin(egui::Margin::symmetric(6, 2))
             .show(ui, |frame_ui| {
                 frame_ui.set_width(frame_ui.available_width());
-
                 frame_ui.horizontal(|row_ui| {
                     row_ui.set_width(row_ui.available_width());
                     add(row_ui);
@@ -558,9 +567,9 @@ impl PgGUI {
     }
     fn setup_dashboard_videojocs_habilitats(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, Some("🎮 Videojocs a sincronitzar"), |group_ui| {
+        Self::ui_card(centered_ui, Some("🎮 Videojocs a sincronitzar"), None, |group_ui| {
             egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
-                Self::ui_list_row(scroll_ui, |row_ui| {
+                Self::ui_list_row(scroll_ui, None,|row_ui| {
                     if Self::ui_button(row_ui, "+ Afegir joc").clicked() {
                         self.mode_actual = AppMode::EditarJoc;
                     }
@@ -576,7 +585,7 @@ impl PgGUI {
                     videojocs_locals.push(Videojoc::from(joc));
                 }
                 for joc in videojocs_locals.iter_mut() {
-                    Self::ui_list_row(scroll_ui, |row_ui| {
+                    Self::ui_list_row(scroll_ui, None,|row_ui| {
                         row_ui.strong(joc.nom.clone().to_str().unwrap());
                         row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
                             if Self::ui_danger_secondary_button(right_ui, "🗑").clicked() {
@@ -601,7 +610,7 @@ impl PgGUI {
     }
     fn setup_dashboard_servidor_status(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, None, |ui| {
+        Self::ui_card(centered_ui, None, None, |ui| {
             ui.horizontal(|ui| {
                 let estat_servidor = self.get_estat_servidor();
                 let color;
@@ -622,7 +631,7 @@ impl PgGUI {
     }
     fn setup_dashboard_activitat(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, None, |group_ui| {
+        Self::ui_card(centered_ui, None, None, |group_ui| {
             group_ui.vertical_centered_justified(|vertical_ui| {
                 vertical_ui.vertical(|ui| {
                     egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |scroll_ui| {
@@ -638,7 +647,7 @@ impl PgGUI {
     fn setup_configuracio_prehook(&mut self) {}
     fn setup_configuracio(&mut self, centered_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, Some("⚙ Configuració"), |group_ui| {
+        Self::ui_card(centered_ui, Some("⚙ Configuració"), None, |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
                 vui.horizontal(|ui| {
@@ -689,7 +698,7 @@ impl PgGUI {
             group_ui.add_space(8.0);
         });
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, Some("⚙ Servidor"), |group_ui| {
+        Self::ui_card(centered_ui, Some("⚙ Servidor"), None, |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
                 vui.horizontal(|ui| {
@@ -727,11 +736,12 @@ impl PgGUI {
     }
     fn setup_editar_joc_prehook(&mut self) {
         // Resetegem el llistat de videojocs disponibles al nuvol
-        self.videojocs_remots = self.get_videojocs_remots(true)
+        self.videojocs_remots = self.get_videojocs_remots(false);
+        self.servidor_espai_lliure = self.get_espai_lliure();
     }
     fn setup_editar_joc(&mut self, centered_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, Some("🔍 Cercar joc a PCGamingWiki"), |group_ui| {
+        Self::ui_card(centered_ui, Some("🔍 Cercar joc a PCGamingWiki"), None, |group_ui| {
             group_ui.vertical(|vui| {
                 vui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut self.pcgamingwiki_buscador).hint_text("Nom del joc...").desired_width(f32::INFINITY));
@@ -741,7 +751,7 @@ impl PgGUI {
                 });
                 egui::ScrollArea::vertical().max_height(3.0 * 30.0) .show(vui, |scroll_ui| {
                     for (joc, joc_id) in self.pcgamingwiki_buscador_resultats.clone().iter() {
-                        Self::ui_list_row(scroll_ui, |row_ui| {
+                        Self::ui_list_row(scroll_ui, None,|row_ui| {
                             row_ui.strong(joc.clone());
                             row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
                                 if Self::ui_button(right_ui, "Seleccionar").clicked() {
@@ -758,7 +768,7 @@ impl PgGUI {
             });
         });
         centered_ui.add_space(8.0);
-        Self::ui_card(centered_ui, Some("🎮 Afegir Joc"), |group_ui| {
+        Self::ui_card(centered_ui, Some("🎮 Afegir Joc"), None, |group_ui| {
             group_ui.vertical_centered_justified(|vui| {
                 vui.add_space(4.0);
                 vui.horizontal(|hui| {
@@ -810,15 +820,22 @@ impl PgGUI {
         });
         centered_ui.add_space(8.0);
 
-        Self::ui_card(centered_ui, Some("☁ Disponibles al núvol"), |group_ui| {
+        Self::ui_card(centered_ui, Some("☁ Disponibles al núvol"), Some(self.servidor_espai_lliure.clone().as_str()), |group_ui| {
             egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
                 let mut videojocs_remots = Vec::new();
                 for joc in self.videojocs_remots.iter() {
                     videojocs_remots.push(joc.clone());
                 }
                 for joc in videojocs_remots.iter() {
-                    Self::ui_list_row(scroll_ui, |row_ui| {
-                        row_ui.strong(joc.clone());
+                    let jbacground;
+                    if joc.2 {
+                        jbacground = Some(COLOR_SECONDARI);
+                    }else {
+                        jbacground = None;
+                    }
+                    Self::ui_list_row(scroll_ui, jbacground, |row_ui| {
+                        row_ui.strong(joc.0.clone());
+                        row_ui.weak(joc.1.clone());
                         row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
                             let eliminar_response = Self::ui_danger_secondary_button(right_ui, "🗑");
                             egui::Popup::from_toggle_button_response(&eliminar_response).show(|ui| {
@@ -826,7 +843,7 @@ impl PgGUI {
                                 ui.label("(Atenció, aquesta opció no es pot desfer!)");
                                 ui.add_space(8.0);
                                 if Self::ui_danger_button(ui, "Eliminar").clicked() {
-                                    self.eliminar_joc_remot(joc);
+                                    self.eliminar_joc_remot(&joc.0);
                                     self.setup_editar_joc_prehook();
                                 }
                             });

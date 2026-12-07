@@ -197,18 +197,17 @@ impl CliPG {
         self.config = new_config;
         res.to_string()
     }
-    pub fn get_videojocs_remots(&mut self, ometre_viedojocs_locals: bool) -> Vec<String> {
+    pub fn get_videojocs_remots(&mut self, ometre_viedojocs_locals: bool) -> Vec<(String,String,bool)> {
         let mut res = Vec::new();
         let mut videojocs_locals = Vec::new();
-        if ometre_viedojocs_locals {
-            self.load_local_jocs();
-            for v in self.vjocs.iter() {
-                videojocs_locals.push(v.nom.clone().to_str().unwrap().to_string());
-            }
+        self.load_local_jocs();
+        for v in self.vjocs.iter() {
+            videojocs_locals.push(v.nom.clone().to_str().unwrap().to_string());
         }
         for v in self.api.get_videojocs() {
-            if videojocs_locals.is_empty() || !videojocs_locals.contains(&v) {
-                res.push(v);
+            let es_local = !videojocs_locals.is_empty() & videojocs_locals.contains(&v.0);
+            if !es_local || (es_local && !ometre_viedojocs_locals) {
+                res.push((v.0, v.1, es_local));
             }
         }
         res
@@ -320,6 +319,9 @@ impl CliPG {
             "Linux".to_string()
         }
     }
+    pub fn get_espai_lliure(&mut self) -> String {
+        self.api.get_espai_lliure()
+    }
 }
 
 #[cfg(test)]
@@ -337,7 +339,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {
@@ -368,7 +373,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {
@@ -399,7 +407,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {
@@ -430,7 +441,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {
@@ -472,7 +486,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {
@@ -523,7 +540,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {

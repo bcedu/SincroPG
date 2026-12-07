@@ -199,7 +199,10 @@ pub mod tests {
         fn probar_connexio(&self) -> bool {
             true
         }
-        fn get_videojocs(&self) -> Vec<String> {
+        fn get_espai_lliure(&self) -> String {
+            "- MB".to_string()
+        }
+        fn get_videojocs(&self) -> Vec<(String,String)> {
             Vec::new()
         }
         fn get_partides_guardades(&self, _: &Videojoc) -> Vec<PartidaGuardada> {

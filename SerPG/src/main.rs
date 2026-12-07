@@ -15,6 +15,7 @@ use std::{
     path::PathBuf,
 };
 use tokio::net::TcpListener;
+use fs_extra::dir;
 #[derive(Clone)]
 struct SerPGState {
     videojocs_path: String,
@@ -22,9 +23,14 @@ struct SerPGState {
     password: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
+struct ServerStats {
+    free_space: String,
+}
+#[derive(Debug, Serialize, Deserialize)]
 struct VideojocAPI {
     id: String,
     nom: String,
+    mida: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
 struct PartidaGuardadaAPI {
@@ -48,6 +54,7 @@ impl SerPG {
         };
         let r = Router::new()
             .route("/api/v1/test", get(Self::test))
+            .route("/api/v1/stats", get(Self::stats))
             .route("/api/v1/videojocs", get(Self::get_videojocs))
             .route(
                 "/api/v1/videojocs/{videojoc_id}/partides",
@@ -98,21 +105,36 @@ impl SerPG {
         println!("GET /api/v1/test");
         Ok("OK")
     }
+    async fn stats(AuthBasic((user, pass)): AuthBasic, State(spg_state): State<SerPGState>) -> Result<Json<ServerStats>, StatusCode>  {
+        println!("GET /api/v1/stats");
+        Self::check_auth(user, pass, &spg_state)?;
+        let espai = fs2::available_space(spg_state.videojocs_path);
+        let res = ServerStats {
+          free_space: espai.map(|a| (a as f64 * 0.000001).to_string()).unwrap_or("-".to_string()),
+        };
+        Ok(Json(res))
+    }
     async fn get_videojocs(
         AuthBasic((user, pass)): AuthBasic,
         State(spg_state): State<SerPGState>,
     ) -> Result<Json<Vec<VideojocAPI>>, StatusCode> {
         println!("GET /api/v1/videojocs");
         Self::check_auth(user, pass, &spg_state)?;
+        let videojocs_list = Self::inner_get_videojocs(spg_state.videojocs_path);
+        Ok(Json(videojocs_list))
+    }
+    fn inner_get_videojocs(path: String) -> Vec<VideojocAPI> {
         let mut videojocs_list = Vec::new();
-        for path in fs::read_dir(spg_state.videojocs_path).unwrap() {
-            let videojoc = path.unwrap().file_name().to_str().unwrap().to_string();
+        for path in fs::read_dir(path).unwrap() {
+            let vpath = path.unwrap();
+            let videojoc = vpath.file_name().to_str().unwrap().to_string();
             videojocs_list.push(VideojocAPI {
                 id: videojoc.clone(),
                 nom: videojoc.clone(),
+                mida: Self::get_size_mb(vpath.path().into_string().unwrap()),
             });
         }
-        Ok(Json(videojocs_list))
+        videojocs_list
     }
     async fn get_partides_guardades(
         AuthBasic((user, pass)): AuthBasic,
@@ -207,6 +229,12 @@ impl SerPG {
         f.sync_all().unwrap();
         drop(f);
         Ok(())
+    }
+    fn get_size_mb(str_path: String) -> String {
+        // Retorna mida en MegaBytes
+        dir::get_size(&str_path)
+            .map(|size| (size as f64 * 0.000001).to_string())
+            .unwrap_or_else(|_| "-".to_string())
     }
 }
 #[tokio::main]
@@ -352,7 +380,7 @@ pub mod tests {
     async fn test_api_get_videojocs() {
         let server = setup_server().await;
         let res = make_get_request("videojocs").await;
-        let expected_res = "[{\"id\":\"Napoleón TW HD\",\"nom\":\"Napoleón TW HD\"},{\"id\":\"Warhammer 50k\",\"nom\":\"Warhammer 50k\"}]";
+        let expected_res = "[{\"id\":\"Napoleón TW HD\",\"nom\":\"Napoleón TW HD\",\"mida\":\"0.000094\"},{\"id\":\"Warhammer 50k\",\"nom\":\"Warhammer 50k\",\"mida\":\"0\"}]";
         assert!(res.starts_with(expected_res));
     }
     #[tokio::test]
@@ -462,5 +490,30 @@ pub mod tests {
         let res = make_delete_request("videojocs/pastanaga bullida/partides/save.txt").await;
         // revise que test_path ja no existeix
         assert!(!Path::new(&test_path).exists());
+    }
+    #[tokio::test]
+    async fn test_stats() {
+        let server = setup_server().await;
+        let res = make_get_request("stats").await;
+        assert!(res.contains("free_space"))
+    }
+    #[test]
+    fn test_get_size_mb() {
+        let test_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/Napoleón TW HD")
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(Path::new(&test_path).exists());
+        let res = SerPG::get_size_mb(test_path);
+        assert_ne!(res, "-");
+        let test_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/Napoleón TW HD FAKE")
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(!Path::new(&test_path).exists());
+        let res = SerPG::get_size_mb(test_path);
+        assert_eq!(res, "-")
     }
 }
