@@ -1,5 +1,5 @@
 APP=clipg
-VERSION=2.19.1
+VERSION=2.20.2
 BUILD=target/release/$(APP)
 
 .PHONY: build deb rpm clean

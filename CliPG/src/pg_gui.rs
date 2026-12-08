@@ -388,7 +388,7 @@ impl PgGUI {
     fn get_espai_lliure(&mut self) -> String {
         let mut clipg = CliPG::default(self.clipg_config_path.clone());
         let aux = clipg.get_espai_lliure();
-        format!("espai lliure {aux}")
+        format!("espai lliure {aux} MB")
     }
 }
 // Metodes amb components i contruccio de la UI

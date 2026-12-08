@@ -110,7 +110,7 @@ impl SerPG {
         Self::check_auth(user, pass, &spg_state)?;
         let espai = fs2::available_space(spg_state.videojocs_path);
         let res = ServerStats {
-          free_space: espai.map(|a| (a as f64 * 0.000001).to_string()).unwrap_or("-".to_string()),
+          free_space: espai.map(|a| format!("{:.3}", a as f64 * 0.000001)).unwrap_or("-".to_string()),
         };
         Ok(Json(res))
     }
@@ -233,7 +233,7 @@ impl SerPG {
     fn get_size_mb(str_path: String) -> String {
         // Retorna mida en MegaBytes
         dir::get_size(&str_path)
-            .map(|size| (size as f64 * 0.000001).to_string())
+            .map(|size| format!("{:.3}", size as f64 * 0.000001))
             .unwrap_or_else(|_| "-".to_string())
     }
 }
@@ -380,7 +380,7 @@ pub mod tests {
     async fn test_api_get_videojocs() {
         let server = setup_server().await;
         let res = make_get_request("videojocs").await;
-        let expected_res = "[{\"id\":\"Napoleón TW HD\",\"nom\":\"Napoleón TW HD\",\"mida\":\"0.000094\"},{\"id\":\"Warhammer 50k\",\"nom\":\"Warhammer 50k\",\"mida\":\"0\"}]";
+        let expected_res = "[{\"id\":\"Napoleón TW HD\",\"nom\":\"Napoleón TW HD\",\"mida\":\"0.000\"},{\"id\":\"Warhammer 50k\",\"nom\":\"Warhammer 50k\",\"mida\":\"0.000\"}]";
         assert!(res.starts_with(expected_res));
     }
     #[tokio::test]
