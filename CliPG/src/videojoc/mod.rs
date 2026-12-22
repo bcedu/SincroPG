@@ -16,6 +16,7 @@ pub struct Videojoc {
     pub partides_locals: Vec<PartidaGuardada>,
     pub partides_remotes: Vec<PartidaGuardada>,
     pub partides_guardades: HashMap<String, PartidaGuardadaConfig>,
+    pub sincronitzacio_pendent: bool
 }
 impl Videojoc {
     pub fn new(path: String) -> Self {
@@ -29,12 +30,14 @@ impl Videojoc {
             partides_locals: Vec::new(),
             partides_remotes: Vec::new(),
             partides_guardades: HashMap::new(),
+            sincronitzacio_pendent: false,
         }
     }
     pub fn from(videojoc: &Videojoc) -> Self {
         Videojoc::new(videojoc.local_folder.to_str().unwrap().to_string())
             .with_nom(videojoc.nom.clone().into_string().unwrap())
             .with_partides_guardades(videojoc.partides_guardades.clone())
+            .with_sincronitzacio_pendent(videojoc.sincronitzacio_pendent.clone())
     }
     pub fn with_nom(mut self, nom: String) -> Self {
         self.nom = OsString::from(nom);
@@ -42,6 +45,10 @@ impl Videojoc {
     }
     pub fn with_partides_guardades(mut self, partides_guardades: HashMap<String, PartidaGuardadaConfig>) -> Self {
         self.partides_guardades = partides_guardades;
+        self
+    }
+    pub fn with_sincronitzacio_pendent(mut self, sincronitzacio_pendent: bool) -> Self {
+        self.sincronitzacio_pendent = sincronitzacio_pendent;
         self
     }
     pub fn with_partides_guardades_list(mut self, partides_guardades: &Vec<PartidaGuardadaConfig>) -> Self {
@@ -77,7 +84,15 @@ impl Videojoc {
             self.partides_remotes.push(partida_remota)
         }
     }
-    pub fn sync(&mut self, api: &Box<dyn PartidesGuardadesAPI>, test_mode: bool) -> String {
+    pub fn update_sincronitzacio_pendent(&mut self, api: &Box<dyn PartidesGuardadesAPI>) {
+        self.sincronitzacio_pendent = self.check_needs_sync(&api);
+    }
+    pub fn check_needs_sync(&mut self, api: &Box<dyn PartidesGuardadesAPI>) -> bool {
+        let res = self.sync(api, true, true) == "Pendent de sincronitzar".to_string();
+        res
+    }
+    pub fn sync(&mut self, api: &Box<dyn PartidesGuardadesAPI>, test_mode: bool, check_mode: bool) -> String {
+        let test_run = test_mode || check_mode;
         self.load_partides_locals();
         self.fetch_partides_remotes(&api);
         let locals: HashMap<_, _> = self.partides_locals.iter().map(|p| (p.nom.to_str().unwrap().to_string(), p)).collect();
@@ -98,13 +113,16 @@ impl Videojoc {
             let msg = match (local, remote) {
                 // només local
                 (Some(local), None) => {
+                    if check_mode {
+                        return "Pendent de sincronitzar".to_string()
+                    }
                     if last_sync_hash == local.hash {
-                        if !test_mode {
+                        if !test_run {
                             local.eliminar_partida_guardada();
                         }
                         format!("    ❌ Eliminar local: {}\n", nom)
                     } else {
-                        if !test_mode {
+                        if !test_run {
                             local.pujar_partida_guardada(&api);
                         }
                         format!("    ⬆ Pujar partida local: {}\n", nom)
@@ -112,13 +130,16 @@ impl Videojoc {
                 }
                 // només remot
                 (None, Some(remote)) => {
+                    if check_mode {
+                        return "Pendent de sincronitzar".to_string()
+                    }
                     if last_sync_hash == remote.hash {
-                        if !test_mode {
+                        if !test_run {
                             api.delete_partida_guardada(&remote);
                         }
                         format!("    ❌ Eliminar remot: {}\n", nom)
                     } else {
-                        if !test_mode {
+                        if !test_run {
                             remote.descarregar_partida_guardada(&api);
                         }
                         format!("    ⬇ Descarregar partida remota: {}\n", nom)
@@ -129,17 +150,26 @@ impl Videojoc {
                     if local.hash == remote.hash {
                         format!("    ✔ Partida OK: {}\n", nom)
                     } else if local.hash == last_sync_hash {
-                        if !test_mode {
+                        if check_mode {
+                            return "Pendent de sincronitzar".to_string()
+                        }
+                        if !test_run {
                             remote.descarregar_partida_guardada(&api);
                         }
                         format!("    ⬇ Descarregar (remot modificat): {}\n", nom)
                     } else if remote.hash == last_sync_hash {
-                        if !test_mode {
+                        if check_mode {
+                            return "Pendent de sincronitzar".to_string()
+                        }
+                        if !test_run {
                             local.pujar_partida_guardada(&api);
                         }
                         format!("    ⬆ Pujar partida local (local modificat): {}\n", nom)
                     } else {
-                        if !test_mode {
+                        if check_mode {
+                            return "Pendent de sincronitzar".to_string()
+                        }
+                        if !test_run {
                             self.resoldre_conflicte(local, remote, &api);
                         }
                         format!("    ⚠ Conflicte: {}\n", nom)
@@ -150,7 +180,9 @@ impl Videojoc {
             //print!("{}", msg);
             resultat.push_str(&msg);
         }
-        self.actualitzar_partides_guardades();
+        if !test_run {
+            self.actualitzar_partides_guardades();
+        }
         resultat
     }
     pub fn actualitzar_partides_guardades(&mut self) {
@@ -408,7 +440,7 @@ pub mod tests {
             hash: "patata".to_string(),
         });
         let mut v = get_videojoc_w40k().with_partides_guardades_list(&partides_guardades);
-        let resultat = v.sync(&get_fake_api(), true);
+        let resultat = v.sync(&get_fake_api(), true, false);
         let resultat_esperat = "    ✔ Partida OK: save1.txt
     ⬆ Pujar partida local: save2.txt
     ⚠ Conflicte: save3.txt
@@ -419,5 +451,34 @@ pub mod tests {
     ⬇ Descarregar partida remota: save_test_2
 ";
         assert_eq!(resultat_esperat, resultat);
+    }
+    #[test]
+    fn test_check_needs_sync() {
+        let mut partides_guardades = Vec::new();
+        // remot eliminat
+        partides_guardades.push(PartidaGuardadaConfig {
+            path: format!("{}save_deleted_remote.txt", get_videojoc_path_w40k()),
+            hash: "dd4857f6cd556600cb629caf0acdcd94666543dfdb1d1001cac26b7f12e9b6ca".to_string(),
+        });
+        // local eliminat
+        partides_guardades.push(PartidaGuardadaConfig {
+            path: format!("{}save_deleted_local.txt", get_videojoc_path_w40k()),
+            hash: "xyz".to_string(),
+        });
+        // remot modificat
+        partides_guardades.push(PartidaGuardadaConfig {
+            path: format!("{}save_remote_modified.txt", get_videojoc_path_w40k()),
+            hash: "c0badec7d321935a94a42b9601512ebf655c64a577dd7711255fac1b112ac795".to_string(),
+        });
+        // local modificat
+        partides_guardades.push(PartidaGuardadaConfig {
+            path: format!("{}save4.txt", get_videojoc_path_w40k()),
+            hash: "patata".to_string(),
+        });
+        let mut v = get_videojoc_w40k().with_partides_guardades_list(&partides_guardades);
+        let resultat = v.sync(&get_fake_api(), true, true);
+        let resultat_esperat = "Pendent de sincronitzar";
+        assert_eq!(resultat_esperat, resultat);
+
     }
 }

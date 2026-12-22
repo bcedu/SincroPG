@@ -15,13 +15,13 @@ use std::sync::mpsc::{self, Receiver, Sender};
 const SOCKET_NAME: &str = "clipg_socket";
 
 /*
-TODO: millora del llistat de jocs locals:
-- Mostrar quan ocupen en disc
-- Mostrar path
-- Mostrar si està pendent de sincronitzar
+TODO: :
 - Mostrar caratula
-
-Definir si es veu tot directament o nomes a mode detall
+- Poder triar tipus de vista (llista o card)
+- En mode llista, posar un boto per mostrar detalls
+- Corregir la amplada del apartat de afegir jocs
+- Corregir el espai vertical del dashboard principal (no l'utilitzatot)
+- Fer en segon pla el tema de revisar si esta pendent de sincronitzar
 */
 
 pub const COLOR_PRINCIPAL: Color32 = Color32::from_rgb(0,128,128); // Teal Fosc
@@ -339,6 +339,9 @@ impl PgGUI {
     }
     fn sincronitzar_tots(&mut self) {
         self.activitat = Self::static_sincronitzar_tots(self.clipg_config_path.clone());
+        for v in self.videojocs_locals.iter_mut() {
+            v.sincronitzacio_pendent = false;
+        }
     }
     fn static_sincronitzar_tots(clipg_config_path: Option<PathBuf>) -> String {
         println!("Sincronitzant jocs...");
@@ -359,6 +362,10 @@ impl PgGUI {
         self.activitat = format!("'{nom_joc}' eliminat correctament");
     }
     fn eliminar_joc_remot(&mut self, joc: &String) {
+        if let Some(index) = self.videojocs_locals.iter().position(|v| v.nom.to_str().unwrap() == joc.as_str()) {
+            let mut videojoc = self.videojocs_locals.remove(index);
+            self.eliminar_joc(&mut videojoc);
+        }
         let mut clipg = CliPG::default(self.clipg_config_path.clone());
         clipg.eliminar_joc_remot(joc.clone());
         self.activitat = format!("'{joc}' eliminat correctament del nuvol");
@@ -589,7 +596,7 @@ impl PgGUI {
                 ui.horizontal_top(|ui| {
                     let caratula: Option<&egui::TextureHandle> = None;
                     let mida = joc.mida.clone();
-                    let pendent_sync = false;
+                    let pendent_sync = joc.sincronitzacio_pendent;
                     // Caràtula
                     if let Some(texture) = caratula {
                         ui.add(
@@ -690,7 +697,7 @@ impl PgGUI {
     fn setup_dashboard_prehook(&mut self) {
         // Resetegem el llistat de videojocs locals a sincornitzar
         let mut clipg = CliPG::default(self.clipg_config_path.clone());
-        clipg.load_local_jocs();
+        clipg.load_local_jocs(true);
         self.videojocs_locals.clear();
         for v in clipg.vjocs {
             self.videojocs_locals.push(Videojoc::from(&v));
@@ -706,7 +713,7 @@ impl PgGUI {
     fn setup_dashboard_videojocs_habilitats(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("🎮 Videojocs a sincronitzar"), None, |group_ui| {
-            egui::ScrollArea::vertical().max_height(320.0).show(group_ui, |scroll_ui| {
+            egui::ScrollArea::vertical().id_salt("dashboard_videojocs").show(group_ui, |scroll_ui| {
                 Self::ui_list_row(scroll_ui, None,|row_ui| {
                     if Self::ui_button(row_ui, "+ Afegir joc").clicked() {
                         self.mode_actual = AppMode::EditarJoc;
@@ -730,11 +737,9 @@ impl PgGUI {
                     });
                 }
                 for joc in videojocs_locals.iter_mut() {
-                    Self::ui_videojoc_row(scroll_ui, self, joc);
-                    scroll_ui.separator();
-                    //Self::ui_videojoc_card(scroll_ui, self, joc);
+                    //Self::ui_videojoc_row(scroll_ui, self, joc);
                     //scroll_ui.separator();
-
+                    Self::ui_videojoc_card(scroll_ui, self, joc);
                 }
             });
         });
@@ -763,14 +768,12 @@ impl PgGUI {
     fn setup_dashboard_activitat(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, None, None, |group_ui| {
-            group_ui.vertical_centered_justified(|vertical_ui| {
-                vertical_ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(140.0).show(ui, |scroll_ui| {
-                        let res = self.get_activitat();
-                        for line in res.split("\n") {
-                            scroll_ui.label(line);
-                        }
-                    });
+            egui::ScrollArea::vertical().id_salt("dashboard_activitat").auto_shrink([false, false]).show(group_ui, |scroll_ui| {
+                scroll_ui.with_layout(egui::Layout::top_down(egui::Align::Min), |log_ui| {
+                    let res = self.get_activitat();
+                    for line in res.split("\n") {
+                        log_ui.label(line);
+                    }
                 });
             });
         });
@@ -1009,7 +1012,6 @@ impl eframe::App for PgGUI {
                     main_vertical_ui.with_layout(egui::Layout::top_down(egui::Align::Center), |centered_ui| {
                         let content_width = centered_ui.available_width().min(820.0);
                         centered_ui.set_width(content_width);
-                        centered_ui.add_space(12.0);
                         match self.mode_actual {
                             AppMode::Dashboard => {
                                 if self.mode_anterior != AppMode::Dashboard || self.videojocs_locals.is_empty() {

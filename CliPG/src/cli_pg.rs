@@ -149,17 +149,19 @@ impl CliPG {
         f.sync_all().unwrap();
         drop(f);
     }
-    pub fn load_local_jocs(&mut self) -> Vec<VideojocConfig> {
+    pub fn load_local_jocs(&mut self, update_sincronitzacio_pendent: bool) -> Vec<VideojocConfig> {
         self.vjocs = Vec::new();
         let mut error_jocs = Vec::new();
         for v in self.config.videojocs_habilitats.list.iter() {
             let path = PathBuf::from(&v.path);
             if path.exists() {
-                self.vjocs.push(
-                    Videojoc::new(path.to_str().unwrap().to_string())
-                        .with_nom(v.nom.clone())
-                        .with_partides_guardades_list(&v.partides_guardades),
-                )
+                let mut vn = Videojoc::new(path.to_str().unwrap().to_string()).with_nom(v.nom.clone())
+                    .with_partides_guardades_list(&v.partides_guardades)
+                    .with_sincronitzacio_pendent(false);
+                if update_sincronitzacio_pendent {
+                    vn.update_sincronitzacio_pendent(&self.api);
+                }
+                self.vjocs.push(vn)
             } else {
                 error_jocs.push(VideojocConfig {
                     nom: v.nom.clone(),
@@ -171,7 +173,7 @@ impl CliPG {
         error_jocs
     }
     pub fn sync_joc(&self, joc: &mut Videojoc, test_mode: bool) -> String {
-        let joc_res = joc.sync(&self.api, test_mode);
+        let joc_res = joc.sync(&self.api, test_mode, false);
         format!("* {}:\n{joc_res}", joc.nom.clone().to_str().unwrap())
     }
     pub fn sync_all(&mut self, test_mode: bool) -> String {
@@ -180,7 +182,7 @@ impl CliPG {
             server: self.config.server.clone(),
             videojocs_habilitats: VideojocConfigList { list: Vec::new() },
         };
-        self.load_local_jocs();
+        self.load_local_jocs(false);
         for v in self.vjocs.iter() {
             let mut updated_v = Videojoc::from(v);
             let joc_res = self.sync_joc(&mut updated_v, test_mode);
@@ -200,7 +202,7 @@ impl CliPG {
     pub fn get_videojocs_remots(&mut self, ometre_viedojocs_locals: bool) -> Vec<(String,String,bool)> {
         let mut res = Vec::new();
         let mut videojocs_locals = Vec::new();
-        self.load_local_jocs();
+        self.load_local_jocs(false);
         for v in self.vjocs.iter() {
             videojocs_locals.push(v.nom.clone().to_str().unwrap().to_string());
         }
@@ -694,13 +696,13 @@ partides_guardades = []
     #[test]
     fn test_load_local_jocs() {
         let mut cli = get_dummy_cli_pg();
-        let res = cli.load_local_jocs();
+        let res = cli.load_local_jocs(false);
         assert_eq!(res.len(), 2);
         assert_eq!(res.get(0).unwrap().nom, "Napoleon TW");
         assert_eq!(res.get(1).unwrap().nom, "Space Marine 3");
         assert_eq!(cli.vjocs.len(), 0);
         let mut cli = get_correct_dummy_cli_pg();
-        let res = cli.load_local_jocs();
+        let res = cli.load_local_jocs(false);
         assert_eq!(res.len(), 0);
         assert_eq!(cli.vjocs.len(), 3);
         assert_eq!(cli.vjocs[0].nom, "Mount & blade Warband 2");
