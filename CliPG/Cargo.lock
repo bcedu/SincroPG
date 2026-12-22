@@ -13,6 +13,7 @@ dependencies = [
  "egui_extras",
  "env_logger",
  "filetime",
+ "fs_extra",
  "hex",
  "interprocess",
  "mockito",

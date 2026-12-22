@@ -6,11 +6,13 @@ use partida_guardada::*;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
+use fs_extra::dir;
 use std::path::PathBuf;
 
 pub struct Videojoc {
     pub nom: OsString,
     pub local_folder: PathBuf,
+    pub mida: String,
     pub partides_locals: Vec<PartidaGuardada>,
     pub partides_remotes: Vec<PartidaGuardada>,
     pub partides_guardades: HashMap<String, PartidaGuardadaConfig>,
@@ -19,9 +21,11 @@ impl Videojoc {
     pub fn new(path: String) -> Self {
         let local_folder = PathBuf::from(path.clone());
         let nom = local_folder.file_name().unwrap_or_else(|| panic!("La ruta {path} no és correcte!")).to_os_string();
+
         Videojoc {
             nom,
             local_folder,
+            mida: Self::get_size_mb(&path),
             partides_locals: Vec::new(),
             partides_remotes: Vec::new(),
             partides_guardades: HashMap::new(),
@@ -60,6 +64,12 @@ impl Videojoc {
                 self.partides_locals.push(PartidaGuardada::new(path.to_str().unwrap().to_string()).with_videojoc(self));
             }
         }
+    }
+    fn get_size_mb(str_path: &String) -> String {
+        // Retorna mida en MegaBytes
+        format!("{0} MB", dir::get_size(&str_path)
+            .map(|size| format!("{:.3}", size as f64 * 0.000001))
+            .unwrap_or_else(|_| "-".to_string()))
     }
     pub fn fetch_partides_remotes(&mut self, api: &Box<dyn PartidesGuardadesAPI>) {
         self.partides_remotes.clear();
