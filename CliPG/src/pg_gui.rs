@@ -535,6 +535,14 @@ impl PgGUI {
                 });
             });
     }
+    fn ui_text_secundari(text: &str) -> egui::RichText {
+        egui::RichText::new(text)
+            .weak()
+            .italics()
+    }
+    fn ui_label_secundari(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        ui.label(Self::ui_text_secundari(text))
+    }
     fn setup_top_panel(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         egui::menu::bar(ui, |ui| {
             ui.menu_button("Fitxer", |ui| {
@@ -599,10 +607,16 @@ impl PgGUI {
                     Self::ui_list_row(scroll_ui, None,|row_ui| {
                         row_ui.strong(joc.nom.clone().to_str().unwrap());
                         row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
-                            if Self::ui_danger_secondary_button(right_ui, "🗑").clicked() {
-                                self.eliminar_joc(joc);
-                                self.setup_dashboard_prehook();
-                            }
+                            let eliminar_response = Self::ui_danger_secondary_button(right_ui, "🗑");
+                            egui::Popup::from_toggle_button_response(&eliminar_response).show(|ui| {
+                                ui.label(format!("Eliminar '{0}'?", joc.nom.clone().to_str().unwrap()));
+                                Self::ui_label_secundari(ui, "Aquesta acció no elimina cap fitxer, només el treu del llistat de videojocs a sincronitzar. Els fitxers continuaran disponibles al servidor i a l'ordinador.");
+                                ui.add_space(8.0);
+                                if Self::ui_danger_button(ui, "Eliminar").clicked() {
+                                    self.eliminar_joc(joc);
+                                    self.setup_dashboard_prehook();
+                                }
+                            });
                             if Self::ui_secondary_button(right_ui, "🛠").clicked() {
                                 self.joc_afegit = joc.local_folder.clone().display().to_string();
                                 self.joc_afegit_nom = joc.nom.clone().into_string().unwrap();
@@ -862,7 +876,7 @@ impl PgGUI {
                             let eliminar_response = Self::ui_danger_secondary_button(right_ui, "🗑");
                             egui::Popup::from_toggle_button_response(&eliminar_response).show(|ui| {
                                 ui.label("Eliminar tota la informacio del joc guardada al nuvol?");
-                                ui.label("(Atenció, aquesta opció no es pot desfer!)");
+                                Self::ui_label_secundari(ui, "Atenció, aquesta opció no es pot desfer!");
                                 ui.add_space(8.0);
                                 if Self::ui_danger_button(ui, "Eliminar").clicked() {
                                     self.eliminar_joc_remot(&joc.0);
