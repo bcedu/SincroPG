@@ -14,6 +14,16 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 const SOCKET_NAME: &str = "clipg_socket";
 
+/*
+TODO: millora del llistat de jocs locals:
+- Mostrar quan ocupen en disc
+- Mostrar path
+- Mostrar si està pendent de sincronitzar
+- Mostrar caratula
+
+Definir si es veu tot directament o nomes a mode detall
+*/
+
 pub const COLOR_PRINCIPAL: Color32 = Color32::from_rgb(0,128,128); // Teal Fosc
 pub const  COLOR_SECONDARI: Color32 = Color32::from_rgb(144, 228, 193);  // Teal Clar
 pub const COLOR_PRINCIPAL_PERILL: Color32 = Color32::from_rgb(217, 83, 79);  // Vermell
@@ -543,6 +553,53 @@ impl PgGUI {
     fn ui_label_secundari(ui: &mut egui::Ui, text: &str) -> egui::Response {
         ui.label(Self::ui_text_secundari(text))
     }
+    fn ui_videojoc_card(ui: &mut egui::Ui, nom: &str, mida: &str, path: &str, pendent_sync: bool, caratula: Option<&egui::TextureHandle>) {
+        egui::Frame::group(ui.style())
+            .fill(ui.visuals().faint_bg_color)
+            .corner_radius(CornerRadius::same(CORNER_RADIOUS))
+            .inner_margin(8.0)
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_top(|ui| {
+                    // Caràtula
+                    if let Some(texture) = caratula {
+                        ui.add(
+                            egui::Image::new((texture.id(), egui::vec2(72.0, 96.0)))
+                                .fit_to_exact_size(egui::vec2(72.0, 96.0)),
+                        );
+                    } else {
+                        egui::Frame::new()
+                            .fill(ui.visuals().widgets.noninteractive.bg_fill)
+                            .corner_radius(CornerRadius::same(4))
+                            .show(ui, |ui| {
+                                ui.allocate_ui_with_layout(
+                                    egui::vec2(72.0, 96.0),
+                                    egui::Layout::centered_and_justified(
+                                        egui::Direction::TopDown,
+                                    ),
+                                    |ui| {
+                                        ui.weak("Sense\ncaràtula");
+                                    },
+                                );
+                            });
+                    }
+                    ui.add_space(8.0);
+                    // Informació del joc
+                    ui.vertical(|ui| {
+                        ui.strong(RichText::new(nom).size(16.0));
+                        ui.add_space(4.0);
+                        if pendent_sync {
+                            ui.colored_label(COLOR_PRINCIPAL_PERILL, "Pendent de sincronitzar");
+                        } else {
+                            ui.colored_label(COLOR_PRINCIPAL, "Sincronitzat");
+                        }
+                        ui.add_space(4.0);
+                        ui.label(Self::ui_text_secundari(format!("Mida: {mida}").as_str()));
+                        ui.add(egui::Label::new(Self::ui_text_secundari(path)).wrap());
+                    });
+                });
+            });
+    }
     fn setup_top_panel(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
         egui::menu::bar(ui, |ui| {
             ui.menu_button("Fitxer", |ui| {
@@ -629,6 +686,13 @@ impl PgGUI {
                         });
                     });
                     scroll_ui.separator();
+                    /*
+                    Self::ui_videojoc_card(
+                        scroll_ui,
+                        joc.nom.clone().to_str().unwrap(), "65 Mb", "/home/erp/src/erp", true, None
+                    );
+                    scroll_ui.separator();
+                     */
                 }
             });
         });
