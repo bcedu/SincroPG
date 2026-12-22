@@ -420,20 +420,14 @@ impl PgGUI {
             .inner_margin(8.0)
             .show(ui, |ui| {
                 if let Some(title) = title {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("*")
-                                .color(COLOR_PRINCIPAL)
-                                .size(12.0),
-                        );
-
+                    ui.horizontal_wrapped(|ui| {
                         ui.heading(
                             RichText::new(title)
                                 .strong()
                                 .size(17.0),
                         );
-                        if subtitle.is_some() {
-                            ui.weak(subtitle.unwrap());
+                        if let Some(subtitle) = subtitle {
+                            ui.weak(subtitle);
                         }
                     });
                     ui.add_space(2.0);
@@ -489,22 +483,32 @@ impl PgGUI {
     }
 
     fn ui_danger_secondary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-        let red = COLOR_PRINCIPAL_PERILL;
+        let dark = ui.visuals().dark_mode;
+        let background = if dark {
+            egui::Color32::from_rgb(55, 60, 70)
+        } else {
+            COLOR_FONS_CLAR
+        };
 
         ui.add(
-            egui::Button::new(RichText::new(text).color(red).strong())
-                .fill(COLOR_FONS_CLAR)
+            egui::Button::new(RichText::new(text).color(COLOR_PRINCIPAL_PERILL).strong())
+                .fill(background)
                 .corner_radius(CORNER_RADIOUS)
                 .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL_PERILL))
         )
     }
 
     fn ui_secondary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-        let color = COLOR_PRINCIPAL;
+        let dark = ui.visuals().dark_mode;
+        let background = if dark {
+            egui::Color32::from_rgb(55, 60, 70)
+        } else {
+            COLOR_FONS_CLAR
+        };
 
         ui.add(
-            egui::Button::new(RichText::new(text).color(color).strong())
-                .fill(COLOR_FONS_CLAR)
+            egui::Button::new(RichText::new(text).color(COLOR_PRINCIPAL).strong())
+                .fill(background)
                 .corner_radius(CORNER_RADIOUS)
                 .stroke(egui::Stroke::new(1.0, COLOR_PRINCIPAL))
         )
@@ -568,7 +572,7 @@ impl PgGUI {
     fn setup_dashboard_videojocs_habilitats(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, Some("🎮 Videojocs a sincronitzar"), None, |group_ui| {
-            egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
+            egui::ScrollArea::vertical().max_height(320.0).show(group_ui, |scroll_ui| {
                 Self::ui_list_row(scroll_ui, None,|row_ui| {
                     if Self::ui_button(row_ui, "+ Afegir joc").clicked() {
                         self.mode_actual = AppMode::EditarJoc;
@@ -583,6 +587,13 @@ impl PgGUI {
                 let mut videojocs_locals = Vec::new();
                 for joc in self.videojocs_locals.iter() {
                     videojocs_locals.push(Videojoc::from(joc));
+                }
+                if videojocs_locals.is_empty() {
+                    scroll_ui.add_space(8.0);
+                    scroll_ui.vertical_centered(|ui| {
+                        ui.weak("Encara no hi ha cap joc configurat.");
+                        ui.weak("Fes servir «Afegir joc» per començar.");
+                    });
                 }
                 for joc in videojocs_locals.iter_mut() {
                     Self::ui_list_row(scroll_ui, None,|row_ui| {
@@ -611,7 +622,7 @@ impl PgGUI {
     fn setup_dashboard_servidor_status(&mut self, centered_ui: &mut egui::Ui) {
         centered_ui.add_space(8.0);
         Self::ui_card(centered_ui, None, None, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let estat_servidor = self.get_estat_servidor();
                 let color;
                 if estat_servidor.contains("Desconectat") {
@@ -634,7 +645,7 @@ impl PgGUI {
         Self::ui_card(centered_ui, None, None, |group_ui| {
             group_ui.vertical_centered_justified(|vertical_ui| {
                 vertical_ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, true]).show(ui, |scroll_ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(140.0).show(ui, |scroll_ui| {
                         let res = self.get_activitat();
                         for line in res.split("\n") {
                             scroll_ui.label(line);
@@ -749,8 +760,13 @@ impl PgGUI {
                         self.pcgamingwiki_buscador_resultats = self.buscar_videojocs_pcgamingwiki(self.pcgamingwiki_buscador.clone());
                     }
                 });
-                egui::ScrollArea::vertical().max_height(3.0 * 30.0) .show(vui, |scroll_ui| {
-                    for (joc, joc_id) in self.pcgamingwiki_buscador_resultats.clone().iter() {
+                egui::ScrollArea::vertical().max_height(3.0 * 30.0).show(vui, |scroll_ui| {
+                    let mut resultats: Vec<_> = self.pcgamingwiki_buscador_resultats
+                        .iter()
+                        .map(|(joc, joc_id)| (joc.clone(), joc_id.clone()))
+                        .collect();
+                    resultats.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+                    for (joc, joc_id) in resultats {
                         Self::ui_list_row(scroll_ui, None,|row_ui| {
                             row_ui.strong(joc.clone());
                             row_ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |right_ui| {
@@ -820,11 +836,17 @@ impl PgGUI {
         });
         centered_ui.add_space(8.0);
 
-        Self::ui_card(centered_ui, Some("☁ Disponibles al núvol"), Some(self.servidor_espai_lliure.clone().as_str()), |group_ui| {
-            egui::ScrollArea::vertical().show(group_ui, |scroll_ui| {
+        let servidor_espai_lliure = self.servidor_espai_lliure.clone();
+        Self::ui_card(centered_ui, Some("☁ Disponibles al núvol"), Some(&servidor_espai_lliure), |group_ui| {
+            egui::ScrollArea::vertical().max_height(260.0).show(group_ui, |scroll_ui| {
                 let mut videojocs_remots = Vec::new();
                 for joc in self.videojocs_remots.iter() {
                     videojocs_remots.push(joc.clone());
+                }
+                if videojocs_remots.is_empty() {
+                    scroll_ui.vertical_centered(|ui| {
+                        ui.weak("No hi ha cap joc disponible al núvol.");
+                    });
                 }
                 for joc in videojocs_remots.iter() {
                     let jbacground;
@@ -864,34 +886,36 @@ impl eframe::App for PgGUI {
             self.setup_top_panel(ctx, ui);
         });
         egui::CentralPanel::default().show(ctx, |main_ui| {
-            // Bloc centrat horitzontalment però mantenint layout vertical
-            main_ui.vertical_centered(|main_vertical_ui| {
-                main_vertical_ui.with_layout(egui::Layout::top_down(egui::Align::Center), |centered_ui| {
-                    centered_ui.set_width(820.0);
-                    centered_ui.add_space(12.0);
-                    match self.mode_actual {
-                        AppMode::Dashboard => {
-                            if self.mode_anterior != AppMode::Dashboard || self.videojocs_locals.is_empty() {
-                                self.setup_dashboard_prehook();
-                                self.mode_anterior = AppMode::Dashboard;
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(main_ui, |content_ui| {
+                content_ui.vertical_centered(|main_vertical_ui| {
+                    main_vertical_ui.with_layout(egui::Layout::top_down(egui::Align::Center), |centered_ui| {
+                        let content_width = centered_ui.available_width().min(820.0);
+                        centered_ui.set_width(content_width);
+                        centered_ui.add_space(12.0);
+                        match self.mode_actual {
+                            AppMode::Dashboard => {
+                                if self.mode_anterior != AppMode::Dashboard || self.videojocs_locals.is_empty() {
+                                    self.setup_dashboard_prehook();
+                                    self.mode_anterior = AppMode::Dashboard;
+                                }
+                                self.setup_dashboard(centered_ui, _frame);
                             }
-                            self.setup_dashboard(centered_ui, _frame);
-                        }
-                        AppMode::Configuracio => {
-                            if self.mode_anterior != AppMode::Configuracio {
-                                self.setup_configuracio_prehook();
-                                self.mode_anterior = AppMode::Configuracio;
+                            AppMode::Configuracio => {
+                                if self.mode_anterior != AppMode::Configuracio {
+                                    self.setup_configuracio_prehook();
+                                    self.mode_anterior = AppMode::Configuracio;
+                                }
+                                self.setup_configuracio(centered_ui, _frame);
                             }
-                            self.setup_configuracio(centered_ui, _frame);
-                        }
-                        AppMode::EditarJoc => {
-                            if self.mode_anterior != AppMode::EditarJoc {
-                                self.setup_editar_joc_prehook();
-                                self.mode_anterior = AppMode::EditarJoc;
+                            AppMode::EditarJoc => {
+                                if self.mode_anterior != AppMode::EditarJoc {
+                                    self.setup_editar_joc_prehook();
+                                    self.mode_anterior = AppMode::EditarJoc;
+                                }
+                                self.setup_editar_joc(centered_ui, _frame);
                             }
-                            self.setup_editar_joc(centered_ui, _frame);
-                        }
-                    };
+                        };
+                    });
                 });
             });
         });
