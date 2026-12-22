@@ -592,17 +592,13 @@ impl PgGUI {
             .corner_radius(CornerRadius::same(CORNER_RADIOUS))
             .inner_margin(8.0)
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_top(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    // Info joc
                     let caratula: Option<&egui::TextureHandle> = None;
                     let mida = joc.mida.clone();
                     let pendent_sync = joc.sincronitzacio_pendent;
-                    // Caràtula
                     if let Some(texture) = caratula {
-                        ui.add(
-                            egui::Image::new((texture.id(), egui::vec2(72.0, 96.0)))
-                                .fit_to_exact_size(egui::vec2(72.0, 96.0)),
-                        );
+                        ui.add(egui::Image::new((texture.id(), egui::vec2(72.0, 96.0))).fit_to_exact_size(egui::vec2(72.0, 96.0)));
                     } else {
                         egui::Frame::new()
                             .fill(ui.visuals().widgets.noninteractive.bg_fill)
@@ -610,24 +606,14 @@ impl PgGUI {
                             .show(ui, |ui| {
                                 ui.allocate_ui_with_layout(
                                     egui::vec2(72.0, 96.0),
-                                    egui::Layout::centered_and_justified(
-                                        egui::Direction::TopDown,
-                                    ),
-                                    |ui| {
-                                        ui.weak("Sense\ncaràtula");
-                                    },
+                                    egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                                    |ui| {ui.weak("Sense\ncaràtula")},
                                 );
                             });
                     }
-                    ui.add_space(8.0);
-                    // Informació del joc
-                    let amplada_accions = 40.0;
-                    let amplada_info = (ui.available_width() - amplada_accions - 8.0).max(0.0);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(amplada_info, ui.available_height()),
-                        egui::Layout::top_down(egui::Align::Min),
+                    ui.add_space(4.0);
+                    ui.vertical(
                         |ui| {
-                            ui.set_width(amplada_info);
                             ui.strong(RichText::new(joc.nom.to_str().unwrap()).size(16.0));
                             ui.add_space(4.0);
                             ui.horizontal_wrapped(|ui| {
@@ -639,19 +625,12 @@ impl PgGUI {
                                 ui.label(Self::ui_text_secundari(format!("{mida}").as_str()));
                             });
                             ui.add_space(4.0);
-                            ui.add(
-                                egui::Label::new(Self::ui_text_secundari(
-                                    joc.local_folder.clone().display().to_string().as_str(),
-                                )).wrap(),
-                            );
+                            ui.add(egui::Label::new(Self::ui_text_secundari(joc.local_folder.clone().display().to_string().as_str())).wrap());
                         },
                     );
-                    ui.add_space(8.0);
                     // Accions
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(amplada_accions, ui.available_height()),
-                        egui::Layout::top_down(egui::Align::Max),
-                        |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
                             if Self::ui_button(ui, "🔄").clicked() {
                                 pg_ui.sincronitzar_joc(joc);
                                 pg_ui.setup_dashboard_prehook();
@@ -671,8 +650,8 @@ impl PgGUI {
                                     pg_ui.setup_dashboard_prehook();
                                 }
                             });
-                        },
-                    );
+                        });
+                    });
                 });
             });
     }
