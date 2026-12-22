@@ -20,7 +20,6 @@ TODO: :
 - Poder triar tipus de vista (llista o card)
 - En mode llista, posar un boto per mostrar detalls
 - Corregir la amplada del apartat de afegir jocs
-- Corregir el espai vertical del dashboard principal (no l'utilitzatot)
 - Fer en segon pla el tema de revisar si esta pendent de sincronitzar
 */
 
