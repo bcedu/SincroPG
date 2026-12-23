@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use crate::cli_pg::CliPG;
 use crate::videojoc::Videojoc;
 use eframe::App;
-use eframe::egui::{self, Color32, CornerRadius, RichText};
+use eframe::egui::{self, Align, Align2, Color32, CornerRadius, Label, Margin, RichText};
 use interprocess::local_socket::prelude::*;
 use interprocess::local_socket::{GenericNamespaced, ListenerOptions};
 use rfd::FileDialog;
@@ -11,6 +11,7 @@ use single_instance::SingleInstance;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
+use eframe::egui::accesskit::Invalid::True;
 
 const SOCKET_NAME: &str = "clipg_socket";
 
@@ -19,7 +20,6 @@ TODO: :
 - Mostrar caratula
 - Poder triar tipus de vista (llista o card)
 - En mode llista, posar un boto per mostrar detalls
-- Corregir la amplada del apartat de afegir jocs
 - Fer en segon pla el tema de revisar si esta pendent de sincronitzar
 */
 
@@ -443,7 +443,7 @@ impl PgGUI {
                                 .size(17.0),
                         );
                         if let Some(subtitle) = subtitle {
-                            ui.weak(subtitle);
+                            Self::ui_label_secundari_truncate(ui, subtitle);
                         }
                     });
                     ui.add_space(2.0);
@@ -551,13 +551,34 @@ impl PgGUI {
                 });
             });
     }
-    fn ui_text_secundari(text: &str) -> egui::RichText {
-        egui::RichText::new(text)
-            .weak()
-            .italics()
+    fn inner_ui_text_secundari(text: &str) -> egui::RichText {
+        egui::RichText::new(text).weak().italics()
     }
     fn ui_label_secundari(ui: &mut egui::Ui, text: &str) -> egui::Response {
-        ui.label(Self::ui_text_secundari(text))
+        ui.add(Label::new(Self::inner_ui_text_secundari(text)).wrap())
+    }
+    fn ui_label_secundari_truncate(ui: &mut egui::Ui, text: &str) -> egui::Response {
+        ui.add(Label::new(Self::inner_ui_text_secundari(text)).truncate())
+    }
+    fn inner_ui_textedit_singleline<'a>(text: &'a mut String, hint_text: Option<String>, code_edit: bool) -> egui::TextEdit<'a> {
+        let mut res = egui::TextEdit::singleline(text).clip_text(false).align(Align2::LEFT_CENTER);
+        if code_edit {
+            res = res.code_editor();
+        }
+        if hint_text.is_some() {
+            res = res.hint_text(hint_text.unwrap());
+        }
+        res
+    }
+    fn inner_ui_textedit_singleline_extend(ui: &mut egui::Ui, text: &mut String, hint_text: Option<String>, code_edit: bool) -> egui::Response {
+        let amplada = ui.available_width() - ui.spacing().interact_size.x - ui.spacing().item_spacing.x;
+        ui.add_sized(egui::vec2(amplada, ui.available_height()), Self::inner_ui_textedit_singleline(text, hint_text, code_edit))
+    }
+    fn ui_textedit_singleline_extend(ui: &mut egui::Ui, text: &mut String, hint_text: Option<String>) -> egui::Response {
+        Self::inner_ui_textedit_singleline_extend(ui, text, hint_text, false)
+    }
+    fn ui_textedit_singleline_code_editor_extend(ui: &mut egui::Ui, text: &mut String) -> egui::Response {
+        Self::inner_ui_textedit_singleline_extend(ui, text, None, true)
     }
     fn ui_videojoc_row(ui: &mut egui::Ui, pg_ui: &mut PgGUI, joc: &mut Videojoc) {
         Self::ui_list_row(ui, None,|row_ui| {
@@ -621,10 +642,10 @@ impl PgGUI {
                                 } else {
                                     ui.colored_label(COLOR_PRINCIPAL, "Sincronitzat");
                                 }
-                                ui.label(Self::ui_text_secundari(format!("{mida}").as_str()));
+                                Self::ui_label_secundari(ui, format!("{mida}").as_str());
                             });
                             ui.add_space(4.0);
-                            ui.add(egui::Label::new(Self::ui_text_secundari(joc.local_folder.clone().display().to_string().as_str())).wrap());
+                            Self::ui_label_secundari(ui, joc.local_folder.clone().display().to_string().as_str());
                         },
                     );
                     // Accions
@@ -655,7 +676,7 @@ impl PgGUI {
             });
     }
     fn setup_top_panel(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
-        egui::menu::bar(ui, |ui| {
+        egui::MenuBar::new().ui(ui, |ui| {
             ui.menu_button("Fitxer", |ui| {
                 if ui.button("Afegir joc").clicked() {
                     self.mode_actual = AppMode::EditarJoc;
@@ -786,7 +807,7 @@ impl PgGUI {
                                 .range(0..=40320)
                                 .suffix("    (clica per editar)"),
                         );
-                        Self::ui_label_secundari(ui, "deixar a 0 per desactivar la sincornització periòdica");
+                        Self::ui_label_secundari_truncate(ui, "deixar a 0 per desactivar la sincornització periòdica");
                     });
                 });
                 vui.add_space(8.0);
@@ -813,17 +834,17 @@ impl PgGUI {
                 vui.add_space(4.0);
                 vui.horizontal(|ui| {
                     ui.label("URL:");
-                    ui.add(egui::TextEdit::singleline(&mut self.config_url).code_editor().desired_width(f32::INFINITY));
+                    Self::ui_textedit_singleline_code_editor_extend(ui, &mut self.config_url);
                 });
                 vui.add_space(4.0);
                 vui.horizontal(|ui| {
                     ui.label("Usuari:");
-                    ui.add(egui::TextEdit::singleline(&mut self.config_usuari).code_editor().desired_width(f32::INFINITY));
+                    Self::ui_textedit_singleline_code_editor_extend(ui, &mut self.config_usuari);
                 });
                 vui.add_space(4.0);
                 vui.horizontal(|ui| {
                     ui.label("Contrasenya:");
-                    ui.add(egui::TextEdit::singleline(&mut self.config_contrasenya).code_editor().desired_width(f32::INFINITY));
+                    Self::ui_textedit_singleline_code_editor_extend(ui, &mut self.config_contrasenya);
                 });
                 vui.add_space(8.0);
                 vui.horizontal(|hui| {
@@ -854,8 +875,8 @@ impl PgGUI {
         Self::ui_card(centered_ui, Some("🔍 Cercar joc a PCGamingWiki"), None, |group_ui| {
             group_ui.vertical(|vui| {
                 vui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.pcgamingwiki_buscador).hint_text("Nom del joc...").desired_width(f32::INFINITY));
-                    if Self::ui_secondary_button(ui, "🔍").clicked() {
+                    let response = Self::ui_textedit_singleline_extend(ui, &mut self.pcgamingwiki_buscador, Some("Nom del joc...".to_string()));
+                    if (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) || (Self::ui_secondary_button(ui, "🔍").clicked()) {
                         self.pcgamingwiki_buscador_resultats = self.buscar_videojocs_pcgamingwiki(self.pcgamingwiki_buscador.clone());
                     }
                 });
@@ -898,7 +919,7 @@ impl PgGUI {
                             }
                         }
                     } else {
-                        hui.add(egui::TextEdit::singleline(&mut self.joc_afegit).desired_width(f32::INFINITY));
+                        Self::ui_textedit_singleline_extend(hui, &mut self.joc_afegit, None);
                         if Self::ui_button(hui, "🛠").clicked() {
                             if let Some(path) = FileDialog::new().set_directory(self.joc_afegit.clone()).pick_folder() {
                                 let folder_path = Some(path.display().to_string());
@@ -910,9 +931,9 @@ impl PgGUI {
                     }
                 });
                 vui.add_space(4.0);
-                vui.horizontal_top(|ui| {
+                vui.horizontal(|ui| {
                     ui.label("Nom:");
-                    ui.add(egui::TextEdit::singleline(&mut self.joc_afegit_nom).desired_width(f32::INFINITY));
+                    Self::ui_textedit_singleline_extend(ui, &mut self.joc_afegit_nom, Some("selecciona primer la carpeta...".to_string()));
                 });
                 vui.add_space(8.0);
                 vui.horizontal(|hui| {
@@ -931,13 +952,11 @@ impl PgGUI {
                     });
                 });
             });
-            group_ui.add_space(8.0);
         });
         centered_ui.add_space(8.0);
-
         let servidor_espai_lliure = self.servidor_espai_lliure.clone();
         Self::ui_card(centered_ui, Some("☁ Disponibles al núvol"), Some(&servidor_espai_lliure), |group_ui| {
-            egui::ScrollArea::vertical().max_height(260.0).show(group_ui, |scroll_ui| {
+            egui::ScrollArea::vertical().max_height(group_ui.available_height()).show(group_ui, |scroll_ui| {
                 let mut videojocs_remots = Vec::new();
                 for joc in self.videojocs_remots.iter() {
                     videojocs_remots.push(joc.clone());
@@ -978,17 +997,17 @@ impl PgGUI {
 // Bucle principal de egui
 impl eframe::App for PgGUI {
     fn ui(&mut self, egui_ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = egui_ui.ctx();
+        let ctx = &egui_ui.ctx().clone();
         self.setup_signals(ctx, _frame);
         self.setup_style(ctx, _frame);
-        egui::TopBottomPanel::top("menu_bar").show(ctx, |ui| {
+        egui::Panel::top("menu_bar").show(egui_ui, |ui| {
             self.setup_top_panel(ctx, ui);
         });
-        egui::CentralPanel::default().show(ctx, |main_ui| {
+        egui::CentralPanel::default().show(egui_ui, |main_ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(main_ui, |content_ui| {
                 content_ui.vertical_centered(|main_vertical_ui| {
                     main_vertical_ui.with_layout(egui::Layout::top_down(egui::Align::Center), |centered_ui| {
-                        let content_width = centered_ui.available_width().min(820.0);
+                        let content_width = centered_ui.available_width();
                         centered_ui.set_width(content_width);
                         match self.mode_actual {
                             AppMode::Dashboard => {
