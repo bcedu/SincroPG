@@ -102,6 +102,9 @@ impl CliPG {
         if trobat { Ok(()) } else { Err(format!("\"{}\" no era un joc habilitat.", videojoc_id)) }
     }
     pub fn eliminar_joc_remot(&mut self, videojoc_id: String) {
+        if !self.api.probar_connexio() {
+            return
+        }
         self.api.delete_videojoc(videojoc_id.clone());
     }
     fn get_config_path() -> PathBuf {
@@ -152,14 +155,15 @@ impl CliPG {
     pub fn load_local_jocs(&mut self, update_sincronitzacio_pendent: bool) -> Vec<VideojocConfig> {
         self.vjocs = Vec::new();
         let mut error_jocs = Vec::new();
+        let api_habilitada = self.api.probar_connexio();
         for v in self.config.videojocs_habilitats.list.iter() {
             let path = PathBuf::from(&v.path);
             if path.exists() {
                 let mut vn = Videojoc::new(path.to_str().unwrap().to_string()).with_nom(v.nom.clone())
                     .with_partides_guardades_list(&v.partides_guardades)
-                    .with_sincronitzacio_pendent(false);
-                if update_sincronitzacio_pendent {
-                    vn.update_sincronitzacio_pendent(&self.api);
+                    .with_sincronitzacio_pendent(EstatSincronitzacio::Desconegut);
+                if update_sincronitzacio_pendent && api_habilitada {
+                    vn.update_sincronitzacio_pendent(&self.api)
                 }
                 self.vjocs.push(vn)
             } else {
@@ -173,10 +177,16 @@ impl CliPG {
         error_jocs
     }
     pub fn sync_joc(&self, joc: &mut Videojoc, test_mode: bool) -> String {
+        if !self.api.probar_connexio() {
+            return "No estàs conectat a cap servidor.".to_string();
+        }
         let joc_res = joc.sync(&self.api, test_mode, false);
         format!("* {}:\n{joc_res}", joc.nom.clone().to_str().unwrap())
     }
     pub fn sync_all(&mut self, test_mode: bool) -> String {
+        if !self.api.probar_connexio() {
+            return "No estàs conectat a cap servidor.".to_string();
+        }
         let mut res = String::new();
         let mut new_config = CliPgConfig {
             server: self.config.server.clone(),
@@ -200,6 +210,9 @@ impl CliPG {
         res.to_string()
     }
     pub fn get_videojocs_remots(&mut self, ometre_viedojocs_locals: bool) -> Vec<(String,String,bool)> {
+        if !self.api.probar_connexio() {
+            return Vec::new();
+        }
         let mut res = Vec::new();
         let mut videojocs_locals = Vec::new();
         self.load_local_jocs(false);
@@ -322,6 +335,9 @@ impl CliPG {
         }
     }
     pub fn get_espai_lliure(&mut self) -> String {
+        if !self.api.probar_connexio() {
+            return "-".to_string();
+        }
         self.api.get_espai_lliure()
     }
 }

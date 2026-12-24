@@ -8,7 +8,14 @@ use std::ffi::OsString;
 use std::fs;
 use fs_extra::dir;
 use std::path::PathBuf;
+use serde::{Deserialize, Serialize};
 
+#[derive(Debug, PartialEq, Clone, Copy, Serialize, Deserialize)]
+pub enum EstatSincronitzacio {
+    Sincronitzat,
+    NoSincronitzat,
+    Desconegut
+}
 pub struct Videojoc {
     pub nom: OsString,
     pub local_folder: PathBuf,
@@ -16,7 +23,7 @@ pub struct Videojoc {
     pub partides_locals: Vec<PartidaGuardada>,
     pub partides_remotes: Vec<PartidaGuardada>,
     pub partides_guardades: HashMap<String, PartidaGuardadaConfig>,
-    pub sincronitzacio_pendent: bool
+    pub sincronitzacio_pendent: EstatSincronitzacio
 }
 impl Videojoc {
     pub fn new(path: String) -> Self {
@@ -30,7 +37,7 @@ impl Videojoc {
             partides_locals: Vec::new(),
             partides_remotes: Vec::new(),
             partides_guardades: HashMap::new(),
-            sincronitzacio_pendent: false,
+            sincronitzacio_pendent: EstatSincronitzacio::Desconegut,
         }
     }
     pub fn from(videojoc: &Videojoc) -> Self {
@@ -47,7 +54,7 @@ impl Videojoc {
         self.partides_guardades = partides_guardades;
         self
     }
-    pub fn with_sincronitzacio_pendent(mut self, sincronitzacio_pendent: bool) -> Self {
+    pub fn with_sincronitzacio_pendent(mut self, sincronitzacio_pendent: EstatSincronitzacio) -> Self {
         self.sincronitzacio_pendent = sincronitzacio_pendent;
         self
     }
@@ -85,7 +92,13 @@ impl Videojoc {
         }
     }
     pub fn update_sincronitzacio_pendent(&mut self, api: &Box<dyn PartidesGuardadesAPI>) {
-        self.sincronitzacio_pendent = self.check_needs_sync(&api);
+        self.sincronitzacio_pendent = if !api.probar_connexio() {
+            EstatSincronitzacio::Desconegut
+        } else if self.check_needs_sync(api) {
+            EstatSincronitzacio::NoSincronitzat
+        } else {
+            EstatSincronitzacio::Sincronitzat
+        };
     }
     pub fn check_needs_sync(&mut self, api: &Box<dyn PartidesGuardadesAPI>) -> bool {
         let res = self.sync(api, true, true) == "Pendent de sincronitzar".to_string();
