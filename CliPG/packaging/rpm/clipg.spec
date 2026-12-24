@@ -1,5 +1,5 @@
 Name: clipg
-Version: 2.22.0
+Version: 2.23.0
 Release: 1
 Summary: Aplicació de sincronització de partides guardades de videojocs (Client).
 
