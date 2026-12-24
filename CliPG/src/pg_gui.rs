@@ -22,6 +22,7 @@ TODO: :
 - Revisar abans de sincronitzar si queden menys de X MB per no ferho i ensenyar un avis
 - Controlar repetits (per path, no per nom)
 - Poder triar colors i mode fosc
+- Avis de nova versi disponible
 */
 
 pub const COLOR_PRINCIPAL: Color32 = Color32::from_rgb(0,128,128); // Teal Fosc
